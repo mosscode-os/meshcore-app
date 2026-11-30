@@ -1,7 +1,7 @@
 # STATUS – MeshCore-App (`os.mosscode.meshcore`)
 
 ## Aktueller Stand
-- Version 0.6.0: Chats, Chat, Nachrichten-Details, Kontakte, Kontakt-Details, Kontakt hinzufügen (Schlüssel, Links aus `clipboard.txt`), Kanal-Einstellungen, Suche, Einstellungen (Name, Position, automatisch bekannt machen, Bereich, Export/Import), Verwaltung von Repeatern, Räumen und Sensoren (Anmelden, Status, Telemetrie, Regionen, Konsole), Positionen. Details zum Mesh-Dienst stehen in `mosscode/STATUS.md`.
+- Version 0.6.1 (im OS ab v0.24.3): Chats, Chat, Nachrichten-Details, Kontakte, Kontakt-Details, Kontakt hinzufügen (Schlüssel, Links aus `clipboard.txt`), Kanal-Einstellungen, Suche, Einstellungen (Name, Position, automatisch bekannt machen, Bereich, Export/Import), Verwaltung von Repeatern, Räumen und Sensoren (Anmelden, Status, Telemetrie, Regionen, Konsole), Positionen. Details zum Mesh-Dienst stehen in `mosscode/STATUS.md`.
 - Bis 30.11.2026 Teil des OS-Repos (`apps/app_meshcore`), mit Historie hierher umgezogen; das OS bindet dieses Repo als Submodul an derselben Stelle ein.
 
 ## Offene Aufgaben
@@ -12,4 +12,4 @@
 - Bleibt eine eingebaute C-App (ab Werk installiert, entfernbar), weil die Mesh-Funktionen ab Gate-ABI 0.9 nur für C-Apps da sind. Eigenes Repo, damit App-Änderungen nicht im OS-Repo liegen; eingebunden als Submodul.
 
 ## Bekannte Probleme
-- Nach „← Chats“ von der weit gescrollten Einstellungsseite bleibt die Chatliste leer (Bild 19 der OS-Simulator-Demo); vermutlich bleibt die Scrollposition stehen.
+- Keine bekannt. Die leere Chatliste nach „← Chats“ von der weit gescrollten Einstellungsseite lag am OS (eine geleerte Seite behielt ihre Scrollposition) und ist dort ab v0.24.3 behoben.

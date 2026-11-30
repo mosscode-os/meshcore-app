@@ -26,7 +26,7 @@
 const mc_app_manifest_t app_meshcore_manifest = {
     .id = "os.mosscode.meshcore",
     .name = "MeshCore",
-    .version = "0.6.0",
+    .version = "0.6.1",
     .caps = MC_CAP_LORA_TX | MC_CAP_LORA_RX | MC_CAP_SD, /* SD: links in clipboard.txt */
     .psram_kib = 32,
     .stack_kib = 8,

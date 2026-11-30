@@ -5,7 +5,7 @@ Chat über LoRa mit allen MeshCore-Geräten in Reichweite, nach dem Vorbild der 
 | | |
 | --- | --- |
 | ID | `os.mosscode.meshcore` |
-| Version | 0.6.0 (im Manifest in `app_meshcore.c`; Tags `vX.Y.Z`) |
+| Version | 0.6.1 (im Manifest in `app_meshcore.c`; Tags `vX.Y.Z`) |
 | Art | eingebaute C-App (Schicht L6), ab Werk installiert, im Store entfernbar |
 | Rechte | `LORA_RX`, `LORA_TX`, `SD` (Links in `clipboard.txt`, Export/Import) |
 
