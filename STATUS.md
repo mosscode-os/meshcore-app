@@ -1,6 +1,7 @@
 # STATUS – MeshCore-App (`os.mosscode.meshcore`)
 
 ## Aktueller Stand
+- Version 0.7.0 (für mosscode v0.27.0, Gate-ABI 0.14): Deutsch und Englisch. Alle Texte in `strings.tsv` (346, Tabelle `meshcore_texts`, erzeugt mit `tools/lang/gen_strings.py` des OS); englische Begriffe wie in den MeshCore-Apps (Advert, Repeater, Room, Flood, Path, Trace, Ping, Telemetry, Scope). Zahlen mit Dezimalzeichen der Sprache; ein Weg von Hand nimmt „direkt“ und „direct“. Sprachpakete können die Texte im Abschnitt `[os.mosscode.meshcore]` übersetzen.
 - Version 0.6.1 (im OS ab v0.24.3): Chats, Chat, Nachrichten-Details, Kontakte, Kontakt-Details, Kontakt hinzufügen (Schlüssel, Links aus `clipboard.txt`), Kanal-Einstellungen, Suche, Einstellungen (Name, Position, automatisch bekannt machen, Bereich, Export/Import), Verwaltung von Repeatern, Räumen und Sensoren (Anmelden, Status, Telemetrie, Regionen, Konsole), Positionen. Details zum Mesh-Dienst stehen in `mosscode/STATUS.md`.
 - Bis 30.11.2026 Teil des OS-Repos (`apps/app_meshcore`), mit Historie hierher umgezogen; das OS bindet dieses Repo als Submodul an derselben Stelle ein.
 

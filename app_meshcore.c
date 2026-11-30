@@ -22,6 +22,10 @@
 #include <string.h>
 
 #include "app_meshcore.h"
+#include "meshcore_texts.h"
+
+static mc_app_t *s_app;
+#define T(id) mc_gate_text(s_app, &meshcore_texts, T_##id)
 
 const mc_app_manifest_t app_meshcore_manifest = {
     .id = "os.mosscode.meshcore",
@@ -31,6 +35,8 @@ const mc_app_manifest_t app_meshcore_manifest = {
     .psram_kib = 32,
     .stack_kib = 8,
     .icon = MC_ICON_TOWER,
+    .texts = &meshcore_texts,
+    .name_text = T_TITLE,
 };
 
 enum {
@@ -136,20 +142,71 @@ typedef struct {
     char clip[CLIP_MAX + 1];
 } page_t;
 
-static const char *const TYPE_NAMES[] = {"?", "Chat", "Repeater", "Raum", "Sensor"};
-static const char *const FILTER_NAMES[F_COUNT_] = {"alle", "Favoriten", "Chats", "Repeater", "Räume", "Sensoren"};
+static const unsigned TYPE_NAMES[] = {0, T_TYPE_CHAT, T_TYPE_REPEATER, T_TYPE_ROOM, T_TYPE_SENSOR};
+static const unsigned FILTER_NAMES[F_COUNT_] = {T_FILTER_ALL,       T_FILTER_FAVOURITES, T_FILTER_CHATS,
+                                                T_FILTER_REPEATERS, T_FILTER_ROOMS,      T_FILTER_SENSORS};
 static const uint8_t KEEP_DAYS[] = {0, 1, 7, 30};
 static const uint16_t ADVERT_HOURS[] = {0, 1, 6, 12, 24};
-static const char *const DEFAULT_QUICK[] = {"OK", "Bin unterwegs", "Alles gut hier", "Melde mich später",
-                                            "Wo bist du?"};
+static const unsigned DEFAULT_QUICK[] = {T_QUICK_OK, T_QUICK_OMW, T_QUICK_FINE, T_QUICK_LATER, T_QUICK_WHERE};
 static const char CLI_CHIPS[] = "ver|clock|clock sync|neighbors|get radio|advert";
-static const char *const ROLE_NAMES[4] = {"Gast", "nur lesen", "lesen und schreiben", "Admin"};
+static const unsigned ROLE_NAMES[4] = {T_ROLE_GUEST, T_ROLE_READONLY, T_ROLE_READWRITE, T_ROLE_ADMIN};
+static const unsigned DAYS_SHORT[7] = {T_DAY_SHORT_MO, T_DAY_SHORT_TU, T_DAY_SHORT_WE, T_DAY_SHORT_TH,
+                                       T_DAY_SHORT_FR, T_DAY_SHORT_SA, T_DAY_SHORT_SU};
+static const unsigned DAYS_LONG[7] = {T_DAY_LONG_MO, T_DAY_LONG_TU, T_DAY_LONG_WE, T_DAY_LONG_TH,
+                                      T_DAY_LONG_FR, T_DAY_LONG_SA, T_DAY_LONG_SU};
+static const unsigned DIRS[8] = {T_DIR_N, T_DIR_NE, T_DIR_E, T_DIR_SE, T_DIR_S, T_DIR_SW, T_DIR_W, T_DIR_NW};
 
 /* ---- helpers --------------------------------------------------------------- */
 
+/* Text @p id of the table, for ids kept in arrays. */
+static const char *text(unsigned id)
+{
+    return mc_gate_text(s_app, &meshcore_texts, id);
+}
+
+/* Numbers as text for mc_text_fmt (the buffer lives to the end of the block). */
+static const char *ustr(char *b, unsigned long v)
+{
+    snprintf(b, 16, "%lu", v);
+    return b;
+}
+
+static const char *sstr(char *b, long v)
+{
+    snprintf(b, 16, "%ld", v);
+    return b;
+}
+
+#define NUM(n) ustr((char[16]){0}, (unsigned long)(n))
+#define SNUM(n) sstr((char[16]){0}, (long)(n))
+
+/* "1 contact" / "3 contacts": the text with {1} = @p n, @p one for 1, else @p other. */
+static void count_text(char *out, size_t size, unsigned n, unsigned one, unsigned other)
+{
+    mc_text_fmt(out, size, text(n == 1 ? one : other), NUM(n));
+}
+
+/* Number of hops, in German always plural ("1 Sprünge"). */
+static void hops_text(char *out, size_t size, unsigned n)
+{
+    count_text(out, size, n, T_HOPS_N_ONE, T_HOPS_N_OTHER);
+}
+
+/* "Weg unbekannt", "direkt" or "3 Sprünge" for a path length (0xFF: unknown). */
+static void path_text(char *out, size_t size, unsigned len)
+{
+    if (len == 0xFF) {
+        mc_text_copy(out, size, T(PATH_UNKNOWN));
+    } else if (len == 0) {
+        mc_text_copy(out, size, T(PATH_DIRECT));
+    } else {
+        hops_text(out, size, len);
+    }
+}
+
 static const char *type_name(uint8_t type)
 {
-    return type < sizeof(TYPE_NAMES) / sizeof(TYPE_NAMES[0]) ? TYPE_NAMES[type] : "?";
+    return type > 0 && type < sizeof(TYPE_NAMES) / sizeof(TYPE_NAMES[0]) ? text(TYPE_NAMES[type]) : "?";
 }
 
 static void hex(char *out, const uint8_t *data, size_t n)
@@ -224,14 +281,15 @@ static bool local_time(page_t *p, uint32_t epoch, mc_datetime_t *out)
 /* "14:05", "gestern 14:05" style is not needed: "Mo 23.11. 14:05" unless today. */
 static void when(page_t *p, uint32_t epoch, char *out, size_t size)
 {
-    static const char *const days[7] = {"Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"};
     mc_datetime_t t, now;
     if (!local_time(p, epoch, &t)) {
-        snprintf(out, size, "Zeit unbekannt");
+        mc_text_copy(out, size, T(TIME_UNKNOWN));
     } else if (mc_gate_time_local(p->app, &now) == MC_OK && same_day(&t, &now)) {
         snprintf(out, size, "%02d:%02d", t.hour, t.minute);
     } else {
-        snprintf(out, size, "%s %d.%d. %02d:%02d", days[t.weekday % 7], t.day, t.month, t.hour, t.minute);
+        char hm[16];
+        snprintf(hm, sizeof(hm), "%02d:%02d", t.hour, t.minute);
+        mc_text_fmt(out, size, T(TIME_DATED), text(DAYS_SHORT[t.weekday % 7]), NUM(t.day), NUM(t.month), hm);
     }
 }
 
@@ -427,7 +485,7 @@ static void quick_load(page_t *p)
         return;
     }
     for (size_t i = 0; i < sizeof(DEFAULT_QUICK) / sizeof(DEFAULT_QUICK[0]); i++) {
-        snprintf(p->quick[p->n_quick++], QUICK_LEN, "%s", DEFAULT_QUICK[i]);
+        snprintf(p->quick[p->n_quick++], QUICK_LEN, "%s", text(DEFAULT_QUICK[i]));
     }
 }
 
@@ -467,7 +525,7 @@ static chat_t *chat_add(page_t *p, uint8_t channel, const uint8_t *key, const ch
 
 static const char *channel_title(uint8_t slot, const char *name)
 {
-    return slot == 0 ? "Öffentlicher Kanal" : name;
+    return slot == 0 ? T(CHAT_PUBLIC) : name;
 }
 
 /* All conversations: the channels, then every contact or removed channel with messages. */
@@ -490,16 +548,16 @@ static void chats_collect(page_t *p)
             /* named after the contact: in a room, peer is the author of a post */
             bool known = mc_gate_mesh_contact_info(p->app, m->key, &p->info) == MC_OK;
             c = chat_add(p, m->channel, m->key,
-                         known ? p->info.name : (p->msg.flags & MC_GATE_MESH_MSGF_ROOM) ? "Raum" : m->peer);
+                         known ? p->info.name : (p->msg.flags & MC_GATE_MESH_MSGF_ROOM) ? T(TYPE_ROOM) : m->peer);
         } else if (!c && m->channel == MC_GATE_MESH_GONE) {
-            c = chat_add(p, m->channel, NULL, "Entfernte Kanäle");
+            c = chat_add(p, m->channel, NULL, T(CHAT_REMOVED));
         }
         if (!c) {
             continue;
         }
         if (!c->newest) {
             c->newest = m->seq;
-            const char *who = m->state != MC_GATE_MESH_IN                                    ? "Ich"
+            const char *who = m->state != MC_GATE_MESH_IN                                    ? T(ME)
                               : m->channel != MC_GATE_MESH_DIRECT                          ? m->peer
                               : (p->msg.flags & MC_GATE_MESH_MSGF_ROOM) ? m->peer : NULL;
             snprintf(p->text, sizeof(p->text), "%s%s%s", who ? who : "", who ? ": " : "", m->text);
@@ -564,11 +622,13 @@ static void show_home(page_t *p)
     mc_err_t err = mc_gate_mesh_info(p->app, &info);
     add(p, MC_UI_ROOT, MC_UI_HEADING, "MeshCore");
     if (err != MC_OK || !info.ready) {
-        add(p, MC_UI_ROOT, MC_UI_TEXT, "Kein Funk: Das LoRa-Modul antwortet nicht.");
+        add(p, MC_UI_ROOT, MC_UI_TEXT, T(HOME_NORADIO));
         return;
     }
-    snprintf(p->text, sizeof(p->text), "Ich: %s (%02X%02X%02X) · %u %s", info.name, info.key[0], info.key[1],
-             info.key[2], (unsigned)info.contacts, info.contacts == 1 ? "Kontakt" : "Kontakte");
+    char key[8], count[40];
+    snprintf(key, sizeof(key), "%02X%02X%02X", info.key[0], info.key[1], info.key[2]);
+    count_text(count, sizeof(count), (unsigned)info.contacts, T_CONTACTS_COUNT_ONE, T_CONTACTS_COUNT_OTHER);
+    mc_text_fmt(p->text, sizeof(p->text), T(HOME_ME), info.name, key, count);
     add(p, MC_UI_ROOT, MC_UI_TEXT, p->text);
     hint(p);
     chats_collect(p);
@@ -577,7 +637,7 @@ static void show_home(page_t *p)
         unread_chats += p->chats[i].unread > 0;
     }
     if (unread_chats || p->unread_only) {
-        snprintf(p->text, sizeof(p->text), "Nur ungelesene (%d)", unread_chats);
+        mc_text_fmt(p->text, sizeof(p->text), T(HOME_UNREAD), NUM(unread_chats));
         toggle(p, MC_UI_ROOT, p->text, MC_ICON_BELL, p->unread_only, A_UNREAD_ONLY);
     }
     mc_ui_id_t list = add(p, MC_UI_ROOT, MC_UI_LIST, NULL);
@@ -589,17 +649,17 @@ static void show_home(page_t *p)
         char icon[8];
         chat_icon(c, icon);
         snprintf(p->text, sizeof(p->text), "%s%s\n%s", c->name, c->mention ? " @" : "",
-                 c->preview[0] ? c->preview : "Noch keine Nachrichten");
+                 c->preview[0] ? c->preview : T(HOME_NOMSG));
         mc_ui_id_t id = icon_item(p, list, p->text, icon, A_CHAT, i);
         mc_gate_ui_set_value(p->app, id, c->unread);
     }
     mc_ui_id_t nav = add(p, MC_UI_ROOT, MC_UI_LIST, NULL);
-    snprintf(p->text, sizeof(p->text), "Kontakte (%u)\nNeuer Chat, Details, Favoriten", (unsigned)info.contacts);
+    mc_text_fmt(p->text, sizeof(p->text), T(HOME_CONTACTS), NUM(info.contacts));
     icon_item(p, nav, p->text, MC_ICON_USER, A_CONTACTS, 0);
-    icon_item(p, nav, "Positionen\nKontakte nach Entfernung und Richtung", MC_ICON_GPS, A_MAP, 0);
-    icon_item(p, nav, "Kanal hinzufügen", MC_ICON_HASHTAG, A_ADD, 0);
-    icon_item(p, nav, "Nachrichten durchsuchen", MC_ICON_SEARCH, A_SEARCH, 0);
-    icon_item(p, nav, "Einstellungen", MC_ICON_SETTINGS, A_SETTINGS, 0);
+    icon_item(p, nav, T(HOME_MAP), MC_ICON_GPS, A_MAP, 0);
+    icon_item(p, nav, T(HOME_ADD_CHANNEL), MC_ICON_HASHTAG, A_ADD, 0);
+    icon_item(p, nav, T(HOME_SEARCH), MC_ICON_SEARCH, A_SEARCH, 0);
+    icon_item(p, nav, T(SETTINGS_TITLE), MC_ICON_SETTINGS, A_SETTINGS, 0);
 }
 
 /* Small line under a bubble: sender (channels), time, path or state. */
@@ -621,24 +681,28 @@ static void caption(page_t *p, const mc_gate_mesh_message_ex_t *x, char *out, si
     if (o >= size) {
         return;
     }
+    char tail[48] = "";
     if (m->state == MC_GATE_MESH_DELIVERED) {
-        snprintf(out + o, size - o, "%szugestellt", sep);
+        mc_text_copy(tail, sizeof(tail), T(MSG_DELIVERED));
     } else if (m->state == MC_GATE_MESH_FAILED) {
-        snprintf(out + o, size - o, "%snicht zugestellt", sep);
+        mc_text_copy(tail, sizeof(tail), T(MSG_FAILED));
     } else if (m->state == MC_GATE_MESH_SENT && direct) {
         if (x->attempt > 1) {
-            snprintf(out + o, size - o, "%sVersuch %u von %u", sep, x->attempt, MC_GATE_MESH_ATTEMPTS);
+            mc_text_fmt(tail, sizeof(tail), T(MSG_ATTEMPT), NUM(x->attempt), NUM(MC_GATE_MESH_ATTEMPTS));
         } else {
-            snprintf(out + o, size - o, "%sgesendet", sep);
+            mc_text_copy(tail, sizeof(tail), T(MSG_SENT));
         }
     } else if (own && x->repeats) {
-        snprintf(out + o, size - o, "%s%u× wiederholt", sep, x->repeats);
+        mc_text_fmt(tail, sizeof(tail), T(MSG_REPEATED), NUM(x->repeats));
     } else if (!own && x->hops != 0xFF) {
         if (x->hops == 0) {
-            snprintf(out + o, size - o, "%sdirekt", sep);
+            mc_text_copy(tail, sizeof(tail), T(MSG_DIRECT));
         } else {
-            snprintf(out + o, size - o, "%s%u %s", sep, x->hops, x->hops == 1 ? "Sprung" : "Sprünge");
+            count_text(tail, sizeof(tail), x->hops, T_HOPS_ONE, T_HOPS_OTHER);
         }
+    }
+    if (tail[0]) {
+        snprintf(out + o, size - o, "%s%s", sep, tail);
     }
 }
 
@@ -651,7 +715,7 @@ static void message_line(page_t *p, const mc_gate_mesh_message_ex_t *x, char *ou
     if (local_time(p, m->time, &dt)) {
         snprintf(t, sizeof(t), " · %02d:%02d", dt.hour, dt.minute);
     }
-    const char *who = m->state != MC_GATE_MESH_IN ? "Ich" : m->peer[0] ? m->peer : "?";
+    const char *who = m->state != MC_GATE_MESH_IN ? T(ME) : m->peer[0] ? m->peer : "?";
     snprintf(out, size, "%s%s\n%s", who, t, m->text);
 }
 
@@ -668,29 +732,27 @@ static void show_chat(page_t *p)
     }
 
     /* Head: who or what this chat is; a tap opens its details. */
-    char sub[48], icon[8];
+    char sub[64], icon[8];
     chat_t self = {.channel = p->chat_channel};
     snprintf(self.name, sizeof(self.name), "%s", p->chat_name);
     chat_icon(&self, icon);
     if (direct) {
         if (mc_gate_mesh_contact_info(p->app, p->chat_key, &p->info) != MC_OK) {
-            snprintf(sub, sizeof(sub), "nicht mehr in den Kontakten");
+            mc_text_copy(sub, sizeof(sub), T(CHAT_SUB_GONE));
         } else if (p->info.type == 3) {
             mc_gate_mesh_session_t ss;
-            snprintf(sub, sizeof(sub), "Raum · %s", mc_gate_mesh_session(p->app, p->chat_key, &ss) == MC_OK
-                                                        ? "angemeldet · Details"
-                                                        : "erst anmelden (Details)");
-        } else if (p->info.path_len == 0xFF) {
-            snprintf(sub, sizeof(sub), "Weg unbekannt · Details");
-        } else if (p->info.path_len == 0) {
-            snprintf(sub, sizeof(sub), "direkt · Details");
+            mc_text_copy(sub, sizeof(sub),
+                         mc_gate_mesh_session(p->app, p->chat_key, &ss) == MC_OK ? T(CHAT_SUB_ROOM_IN)
+                                                                                  : T(CHAT_SUB_ROOM_OUT));
         } else {
-            snprintf(sub, sizeof(sub), "%u Sprünge · Details", p->info.path_len);
+            char path[24];
+            path_text(path, sizeof(path), p->info.path_len);
+            mc_text_fmt(sub, sizeof(sub), T(CHAT_SUB_DETAILS), path);
         }
     } else if (gone) {
-        snprintf(sub, sizeof(sub), "Verlauf entfernter Kanäle");
+        mc_text_copy(sub, sizeof(sub), T(CHAT_SUB_REMOVED));
     } else {
-        snprintf(sub, sizeof(sub), "%s · Einstellungen", p->chat_channel == 0 ? "alle in Reichweite" : "Kanal");
+        mc_text_copy(sub, sizeof(sub), p->chat_channel == 0 ? T(CHAT_SUB_PUBLIC) : T(CHAT_SUB_CHANNEL));
     }
     mc_ui_id_t head = add(p, MC_UI_ROOT, MC_UI_LIST, NULL);
     snprintf(p->text, sizeof(p->text), "%s\n%s", p->chat_name, sub);
@@ -708,10 +770,10 @@ static void show_chat(page_t *p)
     bool more = n > CHAT_PAGE;
     n = more ? CHAT_PAGE : n;
     if (more) {
-        on_tap(p, add(p, MC_UI_ROOT, MC_UI_BUTTON, "↑ Ältere Nachrichten"), A_OLDER, 1);
+        on_tap(p, add(p, MC_UI_ROOT, MC_UI_BUTTON, T(CHAT_OLDER)), A_OLDER, 1);
     }
     if (n == 0) {
-        add(p, MC_UI_ROOT, MC_UI_TEXT, "Noch keine Nachrichten.");
+        add(p, MC_UI_ROOT, MC_UI_TEXT, T(CHAT_EMPTY));
     }
     mc_datetime_t prev = {0}, dt, now;
     bool have_now = mc_gate_time_local(p->app, &now) == MC_OK, unread_mark = false;
@@ -720,18 +782,17 @@ static void show_chat(page_t *p)
             continue;
         }
         if (local_time(p, p->msg.m.time, &dt) && !same_day(&dt, &prev)) {
-            static const char *const days[7] = {"Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag",
-                                                "Samstag", "Sonntag"};
             if (have_now && same_day(&dt, &now)) {
-                snprintf(p->text, sizeof(p->text), "Heute");
+                mc_text_copy(p->text, sizeof(p->text), T(TIME_TODAY));
             } else {
-                snprintf(p->text, sizeof(p->text), "%s, %d.%d.", days[dt.weekday % 7], dt.day, dt.month);
+                mc_text_fmt(p->text, sizeof(p->text), T(TIME_DAY_LONG), text(DAYS_LONG[dt.weekday % 7]),
+                            NUM(dt.day), NUM(dt.month));
             }
             add(p, MC_UI_ROOT, MC_UI_DIVIDER, p->text);
             prev = dt;
         }
         if ((p->msg.flags & MC_GATE_MESH_MSGF_UNREAD) && !unread_mark) {
-            add(p, MC_UI_ROOT, MC_UI_DIVIDER, "Ungelesen");
+            add(p, MC_UI_ROOT, MC_UI_DIVIDER, T(CHAT_UNREAD));
             unread_mark = true;
         }
         char cap[96];
@@ -743,7 +804,7 @@ static void show_chat(page_t *p)
         on_tap(p, b, A_MESSAGE, (int32_t)p->msg.m.seq);
     }
     if (p->older) {
-        on_tap(p, add(p, MC_UI_ROOT, MC_UI_BUTTON, "↓ Neuere Nachrichten"), A_OLDER, -1);
+        on_tap(p, add(p, MC_UI_ROOT, MC_UI_BUTTON, T(CHAT_NEWER)), A_OLDER, -1);
     }
     if (!gone) {
         if (p->n_quick) {
@@ -754,7 +815,7 @@ static void show_chat(page_t *p)
             }
             on_tap(p, add(p, MC_UI_ROOT, MC_UI_CHIPS, chips), A_QUICK_PICK, -1);
         }
-        input(p, MC_UI_ROOT, direct ? "Nachricht …" : "Nachricht an alle im Kanal …");
+        input(p, MC_UI_ROOT, direct ? T(CHAT_INPUT) : T(CHAT_INPUT_CHANNEL));
         char draft[MC_UI_INPUT_BUF];
         if (p->reply[0]) {
             mc_gate_ui_set_text(p->app, p->input, p->reply);
@@ -768,9 +829,9 @@ static void show_chat(page_t *p)
     }
     mc_ui_id_t menu = add(p, MC_UI_ROOT, MC_UI_LIST, NULL);
     if (gone) {
-        icon_item(p, menu, "Verlauf löschen", MC_ICON_TRASH, A_CLEAR, 0);
+        icon_item(p, menu, T(CHAT_CLEAR), MC_ICON_TRASH, A_CLEAR, 0);
     }
-    item(p, menu, "← Chats", A_BACK, 0);
+    item(p, menu, T(NAV_CHATS), A_BACK, 0);
     /* what is on screen now counts as read */
     mc_gate_mesh_mark_read(p->app, p->chat_channel, p->chat_key);
 }
@@ -794,55 +855,50 @@ static void show_message(page_t *p)
     const mc_gate_mesh_message_ex_t *x = &p->msg;
     const mc_gate_mesh_message_t *m = &x->m;
     bool own = m->state != MC_GATE_MESH_IN, direct = m->channel == MC_GATE_MESH_DIRECT;
-    add(p, MC_UI_ROOT, MC_UI_HEADING, own ? "Eigene Nachricht" : m->peer[0] ? m->peer : "Nachricht");
+    add(p, MC_UI_ROOT, MC_UI_HEADING, own ? T(MSG_OWN) : m->peer[0] ? m->peer : T(MSG_TITLE));
     mc_ui_id_t b = add(p, MC_UI_ROOT, MC_UI_BUBBLE, m->text);
     mc_gate_ui_set_value(p->app, b, own);
     hint(p);
     char t[32];
     when(p, m->time, t, sizeof(t));
     if (!own) {
-        char hops[24];
-        if (x->hops == 0xFF) {
-            snprintf(hops, sizeof(hops), "Weg unbekannt");
-        } else if (x->hops == 0) {
-            snprintf(hops, sizeof(hops), "direkt empfangen");
+        char hops[32], snr[16];
+        if (x->hops == 0) {
+            mc_text_copy(hops, sizeof(hops), T(MSG_RECV_DIRECT));
         } else {
-            snprintf(hops, sizeof(hops), "%u Sprünge", x->hops);
+            path_text(hops, sizeof(hops), x->hops);
         }
         int snr10 = x->snr_x4 * 10 / 4;
-        snprintf(p->text, sizeof(p->text), "Empfangen: %s (Uhr des Absenders)\n%s · SNR %d,%d dB", t, hops,
-                 snr10 / 10, (snr10 < 0 ? -snr10 : snr10) % 10);
+        snprintf(snr, sizeof(snr), "%d%s%d", snr10 / 10, T(DECIMAL), (snr10 < 0 ? -snr10 : snr10) % 10);
+        mc_text_fmt(p->text, sizeof(p->text), T(MSG_RECEIVED), t, hops, snr);
     } else if (direct) {
         if (m->state == MC_GATE_MESH_DELIVERED) {
-            snprintf(p->text, sizeof(p->text), "Gesendet: %s\nZugestellt beim %u. Versuch.", t, x->attempt);
+            mc_text_fmt(p->text, sizeof(p->text), T(MSG_DELIVERED_AT), t, NUM(x->attempt));
         } else if (m->state == MC_GATE_MESH_FAILED) {
-            snprintf(p->text, sizeof(p->text), "Gesendet: %s\nNicht zugestellt nach %u Versuchen (der letzte als Flut).",
-                     t, x->attempt);
+            mc_text_fmt(p->text, sizeof(p->text), T(MSG_FAILED_AFTER), t, NUM(x->attempt));
         } else {
-            snprintf(p->text, sizeof(p->text), "Gesendet: %s\nWartet auf Bestätigung (Versuch %u von %u).", t,
-                     x->attempt, MC_GATE_MESH_ATTEMPTS);
+            mc_text_fmt(p->text, sizeof(p->text), T(MSG_WAITING), t, NUM(x->attempt), NUM(MC_GATE_MESH_ATTEMPTS));
         }
     } else if (x->repeats) {
-        snprintf(p->text, sizeof(p->text), "Gesendet: %s\n%u-mal von Repeatern weitergegeben gehört", t, x->repeats);
+        mc_text_fmt(p->text, sizeof(p->text), T(MSG_HEARD_REPEATED), t, NUM(x->repeats));
     } else {
-        snprintf(p->text, sizeof(p->text),
-                 "Gesendet: %s\nNoch von keinem Repeater gehört. Erneut senden erreicht vielleicht mehr.", t);
+        mc_text_fmt(p->text, sizeof(p->text), T(MSG_HEARD_NONE), t);
     }
     mc_ui_id_t card = add(p, MC_UI_ROOT, MC_UI_CARD, NULL);
     add(p, card, MC_UI_TEXT, p->text);
     mc_ui_id_t list = add(p, MC_UI_ROOT, MC_UI_LIST, NULL);
     if (!own && m->channel != MC_GATE_MESH_GONE) {
-        icon_item(p, list, direct ? "Antworten" : "Antworten mit @Erwähnung", MC_ICON_COMMENT, A_REPLY, 0);
+        icon_item(p, list, direct ? T(MSG_REPLY) : T(MSG_REPLY_MENTION), MC_ICON_COMMENT, A_REPLY, 0);
     }
     if (own && m->channel != MC_GATE_MESH_GONE && (!direct || m->state != MC_GATE_MESH_DELIVERED)) {
-        icon_item(p, list, "Erneut senden", MC_ICON_REFRESH, A_RESEND, 0);
+        icon_item(p, list, T(MSG_RESEND), MC_ICON_REFRESH, A_RESEND, 0);
     }
     if (!own && !direct && m->peer[0]) {
-        snprintf(p->text, sizeof(p->text), "%s blockieren", m->peer);
+        mc_text_fmt(p->text, sizeof(p->text), T(MSG_BLOCK), m->peer);
         icon_item(p, list, p->text, MC_ICON_LOCK, A_BLOCK, 0);
     }
-    icon_item(p, list, "Löschen", MC_ICON_TRASH, A_DELETE, 0);
-    item(p, list, "← Zurück", A_BACK, 0);
+    icon_item(p, list, T(MSG_DELETE), MC_ICON_TRASH, A_DELETE, 0);
+    item(p, list, T(NAV_BACK), A_BACK, 0);
 }
 
 static bool contact_matches(const page_t *p, const mc_gate_mesh_contact_info_t *c)
@@ -871,15 +927,15 @@ static void show_contacts(page_t *p)
 {
     mc_gate_mesh_info_t info = {0};
     mc_gate_mesh_info(p->app, &info);
-    snprintf(p->text, sizeof(p->text), "Kontakte (%u)", (unsigned)info.contacts);
+    mc_text_fmt(p->text, sizeof(p->text), T(CONTACTS_TITLE), NUM(info.contacts));
     add(p, MC_UI_ROOT, MC_UI_HEADING, p->text);
     hint(p);
     mc_ui_id_t opts = add(p, MC_UI_ROOT, MC_UI_LIST, NULL);
-    snprintf(p->text, sizeof(p->text), "Zeigen: %s\nTippen wechselt den Filter", FILTER_NAMES[p->filter % F_COUNT_]);
+    mc_text_fmt(p->text, sizeof(p->text), T(CONTACTS_FILTER), text(FILTER_NAMES[p->filter % F_COUNT_]));
     icon_item(p, opts, p->text, MC_ICON_SLIDERS, A_FILTER, 0);
-    icon_item(p, opts, p->sort_by_name ? "Sortiert nach Name" : "Sortiert: zuletzt gehört", MC_ICON_LIST, A_SORT, 0);
-    icon_item(p, opts, "Kontakt hinzufügen\nPer Schlüssel oder Link", MC_ICON_USER, A_NEW_CONTACT, 0);
-    input(p, MC_UI_ROOT, p->contact_query[0] ? p->contact_query : "Name suchen …");
+    icon_item(p, opts, p->sort_by_name ? T(CONTACTS_SORT_NAME) : T(CONTACTS_SORT_HEARD), MC_ICON_LIST, A_SORT, 0);
+    icon_item(p, opts, T(CONTACTS_ADD), MC_ICON_USER, A_NEW_CONTACT, 0);
+    input(p, MC_UI_ROOT, p->contact_query[0] ? p->contact_query : T(CONTACTS_SEARCH));
 
     /* matching contacts, then sorted */
     typedef struct {
@@ -924,31 +980,24 @@ static void show_contacts(page_t *p)
         if (mc_gate_mesh_contact_info(p->app, rows[i].key, &p->info) != MC_OK) {
             continue;
         }
-        char hops[20], t[32], icon[8];
-        if (p->info.path_len == 0xFF) {
-            snprintf(hops, sizeof(hops), "Weg unbekannt");
-        } else if (p->info.path_len == 0) {
-            snprintf(hops, sizeof(hops), "direkt");
-        } else {
-            snprintf(hops, sizeof(hops), "%u Sprünge", p->info.path_len);
-        }
+        char hops[24], t[32], icon[8];
+        path_text(hops, sizeof(hops), p->info.path_len);
         when(p, p->info.heard, t, sizeof(t));
-        snprintf(p->text, sizeof(p->text), "%s\n%s%s · %s · %s", p->info.name, rows[i].fav ? "Favorit · " : "",
-                 type_name(p->info.type), hops, p->info.heard ? t : "nie gehört");
+        mc_text_fmt(p->text, sizeof(p->text), rows[i].fav ? T(CONTACTS_ROW_FAV) : T(CONTACTS_ROW), p->info.name,
+                    type_name(p->info.type), hops, p->info.heard ? t : T(CONTACTS_NEVER));
         memcpy(p->keys[i], rows[i].key, MC_GATE_MESH_KEY_LEN);
         initials(p->info.name, icon);
         icon_item(p, list, p->text, icon, A_CONTACT, i);
     }
     if (total > n) {
-        snprintf(p->text, sizeof(p->text), "%d weitere – Suche oder Filter grenzen ein.", total - n);
+        mc_text_fmt(p->text, sizeof(p->text), T(CONTACTS_MORE), NUM(total - n));
         add(p, MC_UI_ROOT, MC_UI_TEXT, p->text);
     } else if (total == 0) {
         add(p, MC_UI_ROOT, MC_UI_TEXT,
-            info.contacts ? "Kein Kontakt passt."
-                          : "Noch keine Kontakte. Andere MeshCore-Geräte erscheinen, sobald sie sich bekannt machen.");
+            info.contacts ? T(CONTACTS_NO_MATCH) : T(CONTACTS_NONE));
     }
     mc_ui_id_t menu = add(p, MC_UI_ROOT, MC_UI_LIST, NULL);
-    item(p, menu, "← Chats", A_BACK, 0);
+    item(p, menu, T(NAV_CHATS), A_BACK, 0);
 }
 
 /* ---- links, keys, positions ------------------------------------------------- */
@@ -976,7 +1025,7 @@ static bool parse_hex(const char *s, uint8_t *out, size_t n)
     return i == n;
 }
 
-/* A path by hand: "A1 7F", "A1 → 7F", "A1,7F" or "direkt"; -1 if it is none. */
+/* A path by hand: "A1 7F", "A1 → 7F", "A1,7F" or "direkt"/"direct"; -1 if it is none. */
 static int parse_path(const char *s, uint8_t out[MC_GATE_MESH_PROBE_HOPS])
 {
     char w[8];
@@ -984,7 +1033,7 @@ static int parse_path(const char *s, uint8_t out[MC_GATE_MESH_PROBE_HOPS])
     for (char *c = w; *c; c++) {
         *c = lower(*c);
     }
-    if (strcmp(w, "direkt") == 0) {
+    if (strcmp(w, "direkt") == 0 || strcmp(w, "direct") == 0) { /* either language */
         return 0;
     }
     int n = 0;
@@ -1148,8 +1197,7 @@ static void import_clipboard(page_t *p)
     size_t got = 0;
     mc_err_t err = mc_gate_fs_read(p->app, MC_FS_AREA_DATA, CLIPBOARD, 0, p->clip, CLIP_MAX, &got);
     if (err != MC_OK) {
-        p->hint = err == MC_ERR_NOT_SUPPORTED ? "Keine Speicherkarte."
-                                              : "Kein clipboard.txt im Ordner data/" "os.mosscode.meshcore der Karte.";
+        p->hint = err == MC_ERR_NOT_SUPPORTED ? T(IMPORT_NOCARD) : T(IMPORT_NOFILE);
         return;
     }
     p->clip[got] = '\0';
@@ -1176,8 +1224,8 @@ static void import_clipboard(page_t *p)
         }
         line = next;
     }
-    snprintf(p->hint_buf, sizeof(p->hint_buf), "Von der Karte geladen – Kontakte: %d, Kanäle: %d%s", contacts,
-             channels, failed ? ". Einige Links waren ungültig oder es war kein Platz." : ".");
+    mc_text_fmt(p->hint_buf, sizeof(p->hint_buf), T(IMPORT_LOADED), NUM(contacts), NUM(channels),
+                failed ? T(IMPORT_LOADED_FAILED) : ".");
     p->hint = p->hint_buf;
 }
 
@@ -1229,7 +1277,7 @@ static bool parse_coord(const char **sp, int32_t limit, int32_t *out)
 static void snr_text(char *out, size_t size, int8_t x4)
 {
     int t = x4 * 10 / 4;
-    snprintf(out, size, "%s%d,%d", t < 0 ? "-" : "", (t < 0 ? -t : t) / 10, (t < 0 ? -t : t) % 10);
+    snprintf(out, size, "%s%d%s%d", t < 0 ? "-" : "", (t < 0 ? -t : t) / 10, T(DECIMAL), (t < 0 ? -t : t) % 10);
 }
 
 /* The link the screen shares: own contact, a contact or a channel. */
@@ -1267,10 +1315,10 @@ static void share_card(page_t *p, const char *title)
     mc_ui_id_t card = add(p, MC_UI_ROOT, MC_UI_CARD, NULL);
     add(p, card, MC_UI_DIVIDER, title);
     add(p, card, MC_UI_QR, p->link);
-    add(p, card, MC_UI_TEXT, "Mit der MeshCore-App scannen, oder den Link weitergeben:");
+    add(p, card, MC_UI_TEXT, T(SHARE_HINT));
     add(p, card, MC_UI_TEXT, p->link);
     mc_ui_id_t list = add(p, MC_UI_ROOT, MC_UI_LIST, NULL);
-    icon_item(p, list, "Auf die Karte kopieren\nAls clipboard.txt im Ordner der App", MC_ICON_FILE, A_COPY, 0);
+    icon_item(p, list, T(SHARE_COPY), MC_ICON_FILE, A_COPY, 0);
 }
 
 /* State of the probe as the page shows it, to notice when it changes. */
@@ -1291,39 +1339,47 @@ static void probe_card(page_t *p)
     }
     bool ping = r.kind == MC_GATE_MESH_PROBE_PING;
     mc_ui_id_t card = add(p, MC_UI_ROOT, MC_UI_CARD, NULL);
-    add(p, card, MC_UI_DIVIDER, ping ? "Ping" : "Trace");
+    add(p, card, MC_UI_DIVIDER, ping ? T(PROBE_PING) : T(PROBE_TRACE));
     if (r.state == MC_GATE_MESH_PROBE_WAITING) {
-        add(p, card, MC_UI_TEXT, "Warte auf Antwort …");
+        add(p, card, MC_UI_TEXT, T(WAITING));
         return;
     }
     if (r.state == MC_GATE_MESH_PROBE_NO_ANSWER) {
         add(p, card, MC_UI_TEXT,
-            ping ? "Keine Antwort. Der Kontakt ist nicht in Reichweite oder antwortet nicht auf Pings."
-                 : "Keine Antwort: Ein Repeater auf dem Weg hat nicht weitergegeben.");
+            ping ? T(PROBE_NOANSWER_PING) : T(PROBE_NOANSWER_TRACE));
         return;
     }
-    size_t o = (size_t)snprintf(p->text, sizeof(p->text), "Antwort nach %u,%u s", (unsigned)(r.rtt_ms / 1000),
-                                (unsigned)(r.rtt_ms % 1000 / 100));
+    char rtt[16], line[96];
+    snprintf(rtt, sizeof(rtt), "%u%s%u", (unsigned)(r.rtt_ms / 1000), T(DECIMAL), (unsigned)(r.rtt_ms % 1000 / 100));
+    size_t o = mc_text_fmt(p->text, sizeof(p->text), T(PROBE_RTT), rtt);
     if (ping) {
         if (r.out_hops == 0 && r.back_hops == 0) {
-            o += (size_t)snprintf(p->text + o, sizeof(p->text) - o, "\nDirekt in Reichweite (Weg übernommen)");
+            o += (size_t)snprintf(p->text + o, sizeof(p->text) - o, "\n%s", T(PROBE_DIRECT));
         } else {
-            o += (size_t)snprintf(p->text + o, sizeof(p->text) - o, "\n%u Sprünge hin, %u zurück (Weg übernommen)",
-                                  r.out_hops, r.back_hops);
+            char out_hops[32];
+            hops_text(out_hops, sizeof(out_hops), r.out_hops);
+            mc_text_fmt(line, sizeof(line), T(PROBE_HOPS), out_hops, NUM(r.back_hops));
+            o += (size_t)snprintf(p->text + o, sizeof(p->text) - o, "\n%s", line);
         }
         if (r.battery_mv) {
-            snprintf(p->text + o, sizeof(p->text) - o, "\nAkku %u,%02u V", r.battery_mv / 1000,
-                     r.battery_mv % 1000 / 10);
+            char volts[16];
+            snprintf(volts, sizeof(volts), "%u%s%02u", r.battery_mv / 1000, T(DECIMAL), r.battery_mv % 1000 / 10);
+            mc_text_fmt(line, sizeof(line), T(PROBE_BATTERY), volts);
+            snprintf(p->text + o, sizeof(p->text) - o, "\n%s", line);
         }
     } else {
         char snr[12];
         for (unsigned i = 0; i < r.n && i < MC_GATE_MESH_PROBE_HOPS && o < sizeof(p->text); i++) {
             snr_text(snr, sizeof(snr), r.snr_x4[i]);
-            o += (size_t)snprintf(p->text + o, sizeof(p->text) - o, "\n→ %02X hörte mit %s dB", r.hash[i], snr);
+            char hash[8];
+            snprintf(hash, sizeof(hash), "%02X", r.hash[i]);
+            mc_text_fmt(line, sizeof(line), T(PROBE_HOP), hash, snr);
+            o += (size_t)snprintf(p->text + o, sizeof(p->text) - o, "\n%s", line);
         }
         snr_text(snr, sizeof(snr), r.snr_x4[r.n < MC_GATE_MESH_PROBE_HOPS ? r.n : MC_GATE_MESH_PROBE_HOPS]);
         if (o < sizeof(p->text)) {
-            snprintf(p->text + o, sizeof(p->text) - o, "\n← hier mit %s dB", snr);
+            mc_text_fmt(line, sizeof(line), T(PROBE_BACK), snr);
+            snprintf(p->text + o, sizeof(p->text) - o, "\n%s", line);
         }
     }
     add(p, card, MC_UI_TEXT, p->text);
@@ -1333,29 +1389,33 @@ static void probe_card(page_t *p)
 static void show_contact(page_t *p)
 {
     if (mc_gate_mesh_contact_info(p->app, p->contact_key, &p->info) != MC_OK) {
-        p->hint = "Kontakt nicht mehr da.";
+        p->hint = T(CONTACT_GONE);
         show(p, S_CONTACTS);
         return;
     }
     const mc_gate_mesh_contact_info_t *c = &p->info;
     add(p, MC_UI_ROOT, MC_UI_HEADING, c->name);
     hint(p);
-    char path[3 * 64 + 40] = "", t[32];
+    char path[3 * 64 + 80] = "", t[32];
     if (c->path_len == 0xFF) {
-        snprintf(path, sizeof(path), "unbekannt (Nachrichten gehen als Flut)");
+        mc_text_copy(path, sizeof(path), T(CONTACT_PATH_UNKNOWN));
     } else if (c->path_len == 0) {
-        snprintf(path, sizeof(path), "direkt (Nachbar)");
+        mc_text_copy(path, sizeof(path), T(CONTACT_PATH_DIRECT));
     } else {
-        size_t o = (size_t)snprintf(path, sizeof(path), "%u Sprünge über ", c->path_len);
-        for (unsigned h = 0; h < c->path_len && o + 12 < sizeof(path); h++) {
+        char via[3 * 64 + 40], count[32];
+        size_t o = 0;
+        via[0] = '\0';
+        for (unsigned h = 0; h < c->path_len && o + 12 < sizeof(via); h++) {
             char b[2 * 4 + 1];
             unsigned sz = c->hash_size > 4 ? 4 : c->hash_size;
             if ((h + 1) * sz > sizeof(c->path)) {
                 break;
             }
             hex(b, c->path + h * sz, sz);
-            o += (size_t)snprintf(path + o, sizeof(path) - o, "%s%s", h ? " → " : "", b);
+            o += (size_t)snprintf(via + o, sizeof(via) - o, "%s%s", h ? " → " : "", b);
         }
+        hops_text(count, sizeof(count), c->path_len);
+        mc_text_fmt(path, sizeof(path), T(CONTACT_PATH_VIA), count, via);
     }
     when(p, c->heard, t, sizeof(t));
     char pos[48];
@@ -1366,54 +1426,53 @@ static void show_contact(page_t *p)
                  (long)(c->lon_e6 < 0 ? -c->lon_e6 : c->lon_e6) / 1000000,
                  (long)(c->lon_e6 < 0 ? -c->lon_e6 : c->lon_e6) % 1000000);
     } else {
-        snprintf(pos, sizeof(pos), "keine");
+        mc_text_copy(pos, sizeof(pos), T(CONTACT_NOPOS));
     }
     char k1[33], k2[33];
     hex(k1, c->pub, 16);
     hex(k2, c->pub + 16, 16);
     mc_ui_id_t card = add(p, MC_UI_ROOT, MC_UI_CARD, NULL);
-    snprintf(p->text, sizeof(p->text), "Typ: %s\nZuletzt gehört: %s\nWeg: %s\nPosition: %s", type_name(c->type),
-             c->heard ? t : "nie", path, pos);
+    mc_text_fmt(p->text, sizeof(p->text), T(CONTACT_INFO), type_name(c->type), c->heard ? t : T(CONTACT_NEVER), path,
+                pos);
     add(p, card, MC_UI_TEXT, p->text);
-    add(p, card, MC_UI_DIVIDER, "Schlüssel");
+    add(p, card, MC_UI_DIVIDER, T(CONTACT_KEY));
     snprintf(p->text, sizeof(p->text), "%s\n%s", k1, k2);
     add(p, card, MC_UI_TEXT, p->text);
     mc_ui_id_t sw = add(p, MC_UI_ROOT, MC_UI_CARD, NULL);
-    toggle(p, sw, "Favorit", MC_ICON_STAR, (c->flags & MC_GATE_MESH_CF_FAVOURITE) != 0, A_FAVOURITE);
-    toggle(p, sw, "Stumm (keine Mitteilungen)", MC_ICON_MOON, (c->flags & MC_GATE_MESH_CF_MUTED) != 0, A_MUTE);
+    toggle(p, sw, T(CONTACT_FAVOURITE), MC_ICON_STAR, (c->flags & MC_GATE_MESH_CF_FAVOURITE) != 0, A_FAVOURITE);
+    toggle(p, sw, T(CONTACT_MUTE), MC_ICON_MOON, (c->flags & MC_GATE_MESH_CF_MUTED) != 0, A_MUTE);
     if (p->share_shown) {
-        share_card(p, "Kontakt teilen");
+        share_card(p, T(CONTACT_SHARE_TITLE));
     }
 
     /* the way there: ping, trace, by hand */
     bool can_trace = c->path_len != 0xFF && c->hash_size == 1 && (c->path_len > 0 || c->type == 2 || c->type == 3);
     uint8_t type = c->type, path_len = c->path_len;
     mc_ui_id_t tools = add(p, MC_UI_ROOT, MC_UI_LIST, NULL);
-    icon_item(p, tools, "Ping\nSucht den Weg und fragt den Akku ab", MC_ICON_SEARCH, A_PING, 0);
+    icon_item(p, tools, T(CONTACT_PING), MC_ICON_SEARCH, A_PING, 0);
     if (can_trace) {
-        icon_item(p, tools, "Trace\nSignal an jedem Sprung, hin und zurück", MC_ICON_TOWER, A_TRACE, 0);
+        icon_item(p, tools, T(CONTACT_TRACE), MC_ICON_TOWER, A_TRACE, 0);
     }
     if (is_server(type)) {
-        icon_item(p, tools, "Verwaltung\nAnmelden, Status, Telemetrie, Konsole", MC_ICON_SETTINGS, A_REMOTE, 0);
+        icon_item(p, tools, T(CONTACT_MANAGE), MC_ICON_SETTINGS, A_REMOTE, 0);
     } else {
-        icon_item(p, tools, "Telemetrie\nAkku, Position und Sensoren abfragen", MC_ICON_SLIDERS, A_REMOTE, 0);
+        icon_item(p, tools, T(CONTACT_TELEMETRY), MC_ICON_SLIDERS, A_REMOTE, 0);
     }
     probe_card(p);
-    input(p, MC_UI_ROOT, "Weg von Hand: z. B. A1 7F oder direkt");
+    input(p, MC_UI_ROOT, T(CONTACT_PATH_INPUT));
 
     mc_ui_id_t list = add(p, MC_UI_ROOT, MC_UI_LIST, NULL);
     if (type == 1 || type == 3) {
-        icon_item(p, list, type == 3 ? "Beiträge im Raum" : "Nachricht schreiben", MC_ICON_COMMENT, A_WRITE, 0);
+        icon_item(p, list, type == 3 ? T(CONTACT_POSTS) : T(CONTACT_WRITE), MC_ICON_COMMENT, A_WRITE, 0);
     }
     if (path_len != 0xFF) {
-        icon_item(p, list, "Weg zurücksetzen\nDie nächste Nachricht sucht einen neuen", MC_ICON_REFRESH,
-                  A_RESET_PATH, 0);
+        icon_item(p, list, T(CONTACT_RESET_PATH), MC_ICON_REFRESH, A_RESET_PATH, 0);
     }
     if (!p->share_shown) {
-        icon_item(p, list, "Als Link teilen", MC_ICON_SEND, A_SHARE, 0);
+        icon_item(p, list, T(CONTACT_SHARE), MC_ICON_SEND, A_SHARE, 0);
     }
-    icon_item(p, list, "Kontakt vergessen", MC_ICON_TRASH, A_FORGET, 0);
-    item(p, list, "← Zurück", A_BACK, 0);
+    icon_item(p, list, T(CONTACT_FORGET), MC_ICON_TRASH, A_FORGET, 0);
+    item(p, list, T(NAV_BACK), A_BACK, 0);
 }
 
 static void show_channel(page_t *p)
@@ -1429,30 +1488,30 @@ static void show_channel(page_t *p)
     hint(p);
     mc_ui_id_t card = add(p, MC_UI_ROOT, MC_UI_CARD, NULL);
     if (p->chat_channel == 0) {
-        add(p, card, MC_UI_TEXT, "Der öffentliche Kanal erreicht jedes MeshCore-Gerät in Reichweite.");
+        add(p, card, MC_UI_TEXT, T(CHANNEL_INFO_PUBLIC));
     } else if (ch.name[0] == '#') {
-        add(p, card, MC_UI_TEXT, "Offener Kanal: Jedes MeshCore-Gerät findet ihn unter diesem Namen.");
+        add(p, card, MC_UI_TEXT, T(CHANNEL_INFO_OPEN));
     } else {
-        add(p, card, MC_UI_TEXT, "Privater Kanal. Schlüssel zum Weitergeben:");
+        add(p, card, MC_UI_TEXT, T(CHANNEL_INFO_PRIVATE));
         add(p, card, MC_UI_TEXT, ch.psk);
     }
     if (p->chat_channel != 0) {
-        input(p, card, "Umbenennen …");
+        input(p, card, T(CHANNEL_RENAME));
         if (p->share_shown) {
-            share_card(p, "Kanal teilen");
+            share_card(p, T(CHANNEL_SHARE_TITLE));
         } else {
             mc_ui_id_t sh = add(p, MC_UI_ROOT, MC_UI_LIST, NULL);
-            icon_item(p, sh, "Kanal teilen\nAls QR-Code und Link", MC_ICON_SEND, A_SHARE, 0);
+            icon_item(p, sh, T(CHANNEL_SHARE), MC_ICON_SEND, A_SHARE, 0);
         }
     }
 
     card = add(p, MC_UI_ROOT, MC_UI_CARD, NULL);
-    add(p, card, MC_UI_TEXT, "Mitteilungen");
-    mc_ui_id_t c = add(p, card, MC_UI_CHOICE, "Alle|Nur @|Keine");
+    add(p, card, MC_UI_TEXT, T(CHANNEL_NOTIFY));
+    mc_ui_id_t c = add(p, card, MC_UI_CHOICE, T(CHANNEL_NOTIFY_OPTS));
     mc_gate_ui_set_value(p->app, c, prefs.notify);
     on_tap(p, c, A_NOTIFY, 0);
-    add(p, card, MC_UI_TEXT, "Aufbewahren");
-    c = add(p, card, MC_UI_CHOICE, "immer|1 Tag|7 Tage|30 Tage");
+    add(p, card, MC_UI_TEXT, T(CHANNEL_KEEP));
+    c = add(p, card, MC_UI_CHOICE, T(CHANNEL_KEEP_OPTS));
     for (size_t k = 0; k < sizeof(KEEP_DAYS) / sizeof(KEEP_DAYS[0]); k++) {
         if (KEEP_DAYS[k] == prefs.keep_days) {
             mc_gate_ui_set_value(p->app, c, (int32_t)k);
@@ -1476,27 +1535,29 @@ static void show_channel(page_t *p)
             snprintf(names[n++], sizeof(names[0]), "%s", m->peer);
         }
     }
-    size_t o = (size_t)snprintf(p->text, sizeof(p->text), "Gehört von: ");
-    for (int k = 0; k < n && o < sizeof(p->text); k++) {
-        o += (size_t)snprintf(p->text + o, sizeof(p->text) - o, "%s%s", k ? ", " : "", names[k]);
+    char heard[8 * 34 + 8] = "";
+    size_t o = 0;
+    for (int k = 0; k < n && o < sizeof(heard); k++) {
+        o += (size_t)snprintf(heard + o, sizeof(heard) - o, "%s%s", k ? ", " : "", names[k]);
     }
-    add(p, card, MC_UI_TEXT, n ? p->text : "Noch niemand gehört.");
+    mc_text_fmt(p->text, sizeof(p->text), T(CHANNEL_HEARD_FROM), heard);
+    add(p, card, MC_UI_TEXT, n ? p->text : T(CHANNEL_HEARD_NONE));
 
     char blocked[32];
     mc_ui_id_t bl = 0;
     for (uint32_t i = 0; mc_gate_mesh_blocked(p->app, i, blocked) == MC_OK; i++) {
         if (!bl) {
-            add(p, MC_UI_ROOT, MC_UI_TEXT, "Blockiert (in allen Kanälen, tippen gibt frei):");
+            add(p, MC_UI_ROOT, MC_UI_TEXT, T(CHANNEL_BLOCKED));
             bl = add(p, MC_UI_ROOT, MC_UI_LIST, NULL);
         }
         icon_item(p, bl, blocked, MC_ICON_LOCK, A_UNBLOCK, (int32_t)i);
     }
     mc_ui_id_t menu = add(p, MC_UI_ROOT, MC_UI_LIST, NULL);
-    icon_item(p, menu, "Verlauf löschen", MC_ICON_TRASH, A_CLEAR, 0);
+    icon_item(p, menu, T(CHAT_CLEAR), MC_ICON_TRASH, A_CLEAR, 0);
     if (p->chat_channel != 0) {
-        icon_item(p, menu, "Kanal entfernen", MC_ICON_TRASH, A_REMOVE_CHANNEL, 0);
+        icon_item(p, menu, T(CHANNEL_REMOVE), MC_ICON_TRASH, A_REMOVE_CHANNEL, 0);
     }
-    item(p, menu, "← Zurück", A_BACK, 0);
+    item(p, menu, T(NAV_BACK), A_BACK, 0);
 }
 
 static void show_settings(page_t *p)
@@ -1505,30 +1566,29 @@ static void show_settings(page_t *p)
     mc_gate_mesh_prefs_t prefs = {0};
     mc_gate_mesh_info(p->app, &info);
     mc_gate_mesh_prefs(p->app, &prefs);
-    add(p, MC_UI_ROOT, MC_UI_HEADING, "Einstellungen");
+    add(p, MC_UI_ROOT, MC_UI_HEADING, T(SETTINGS_TITLE));
     hint(p);
     mc_ui_id_t card = add(p, MC_UI_ROOT, MC_UI_CARD, NULL);
-    snprintf(p->text, sizeof(p->text), "Name: %s", info.name);
+    mc_text_fmt(p->text, sizeof(p->text), T(SETTINGS_NAME), info.name);
     add(p, card, MC_UI_TEXT, p->text);
-    input(p, card, "Eigenen Namen ändern …");
-    toggle(p, card, "Mitteilung bei neuen Kontakten", MC_ICON_BELL, prefs.notify_new_contacts, A_NEW_CONTACTS);
+    input(p, card, T(SETTINGS_RENAME));
+    toggle(p, card, T(SETTINGS_NOTIFY_NEW), MC_ICON_BELL, prefs.notify_new_contacts, A_NEW_CONTACTS);
 
     card = add(p, MC_UI_ROOT, MC_UI_CARD, NULL);
-    add(p, card, MC_UI_DIVIDER, "Position");
+    add(p, card, MC_UI_DIVIDER, T(SETTINGS_POSITION));
     if (prefs.lat_e6 || prefs.lon_e6) {
         char la[16], lo[16];
         coord(la, sizeof(la), prefs.lat_e6);
         coord(lo, sizeof(lo), prefs.lon_e6);
-        snprintf(p->text, sizeof(p->text), "Eigene Position: %s, %s", la, lo);
+        mc_text_fmt(p->text, sizeof(p->text), T(SETTINGS_POS_OWN), la, lo);
     } else {
-        snprintf(p->text, sizeof(p->text), "Eigene Position: keine (ohne GPS von Hand eintragen)");
+        mc_text_copy(p->text, sizeof(p->text), T(SETTINGS_POS_NONE));
     }
     add(p, card, MC_UI_TEXT, p->text);
-    p->input2 = add(p, card, MC_UI_INPUT, "Breite, Länge – z. B. 52.52, 13.405");
-    toggle(p, card, "Position mitsenden\nAndere sehen sie beim Bekanntmachen", MC_ICON_GPS, prefs.share_position,
-           A_SHARE_POS);
-    add(p, card, MC_UI_DIVIDER, "Automatisch bekannt machen");
-    mc_ui_id_t every = add(p, card, MC_UI_CHOICE, "nie|1 h|6 h|12 h|24 h");
+    p->input2 = add(p, card, MC_UI_INPUT, T(SETTINGS_POS_INPUT));
+    toggle(p, card, T(SETTINGS_SHARE_POS), MC_ICON_GPS, prefs.share_position, A_SHARE_POS);
+    add(p, card, MC_UI_DIVIDER, T(SETTINGS_ADVERT_AUTO));
+    mc_ui_id_t every = add(p, card, MC_UI_CHOICE, T(SETTINGS_ADVERT_HOURS));
     for (size_t k = 0; k < sizeof(ADVERT_HOURS) / sizeof(ADVERT_HOURS[0]); k++) {
         if (ADVERT_HOURS[k] == prefs.advert_hours) {
             mc_gate_ui_set_value(p->app, every, (int32_t)k);
@@ -1537,59 +1597,59 @@ static void show_settings(page_t *p)
     on_tap(p, every, A_AUTO_ADVERT, 0);
 
     card = add(p, MC_UI_ROOT, MC_UI_CARD, NULL);
-    add(p, card, MC_UI_DIVIDER, "Bereich (Region)");
+    add(p, card, MC_UI_DIVIDER, T(SETTINGS_SCOPE_TITLE));
     if (prefs.scope[0]) {
-        snprintf(p->text, sizeof(p->text),
-                 "Floods tragen den Bereich %s%s: Repeater mit Regionen geben sie nur weiter, wenn sie ihn kennen.",
-                 prefs.scope[0] == '#' ? "" : "#", prefs.scope);
+        char scope[40];
+        snprintf(scope, sizeof(scope), "%s%s", prefs.scope[0] == '#' ? "" : "#", prefs.scope);
+        mc_text_fmt(p->text, sizeof(p->text), T(SETTINGS_SCOPE_SET), scope);
     } else {
-        snprintf(p->text, sizeof(p->text), "Kein Bereich: Floods gehen an alle Repeater, die Floods ohne Bereich weitergeben.");
+        mc_text_copy(p->text, sizeof(p->text), T(SETTINGS_SCOPE_NONE));
     }
     add(p, card, MC_UI_TEXT, p->text);
-    p->input3 = add(p, card, MC_UI_INPUT, "Bereich, z. B. de-by");
+    p->input3 = add(p, card, MC_UI_INPUT, T(SETTINGS_SCOPE_INPUT));
     if (prefs.scope[0]) {
         mc_ui_id_t sc = add(p, card, MC_UI_LIST, NULL);
-        icon_item(p, sc, "Bereich entfernen", MC_ICON_TRASH, A_SCOPE_CLEAR, 0);
+        icon_item(p, sc, T(SETTINGS_SCOPE_CLEAR), MC_ICON_TRASH, A_SCOPE_CLEAR, 0);
     }
 
     mc_ui_id_t adv = add(p, MC_UI_ROOT, MC_UI_LIST, NULL);
-    icon_item(p, adv, "Bekannt machen\nIm ganzen Netz", MC_ICON_TOWER, A_ADVERT, 0);
-    icon_item(p, adv, "Bekannt machen\nNur bei direkten Nachbarn", MC_ICON_TOWER, A_ADVERT_LOCAL, 0);
+    icon_item(p, adv, T(SETTINGS_ADVERT_ALL), MC_ICON_TOWER, A_ADVERT, 0);
+    icon_item(p, adv, T(SETTINGS_ADVERT_LOCAL), MC_ICON_TOWER, A_ADVERT_LOCAL, 0);
     mc_ui_id_t menu = add(p, MC_UI_ROOT, MC_UI_LIST, NULL);
-    icon_item(p, menu, "Schnellnachrichten bearbeiten", MC_ICON_COMMENT, A_EDIT_QUICK, 0);
-    icon_item(p, menu, "Exportieren\nIdentität und Einstellungen auf die Karte", MC_ICON_DOWNLOAD, A_EXPORT, 0);
-    icon_item(p, menu, "Importieren\nAus " MC_GATE_MESH_EXPORT_FILE " im Ordner der App", MC_ICON_FILE, A_IMPORT,
-              0);
+    icon_item(p, menu, T(SETTINGS_QUICK), MC_ICON_COMMENT, A_EDIT_QUICK, 0);
+    icon_item(p, menu, T(SETTINGS_EXPORT), MC_ICON_DOWNLOAD, A_EXPORT, 0);
+    mc_text_fmt(p->text, sizeof(p->text), T(SETTINGS_IMPORT), MC_GATE_MESH_EXPORT_FILE);
+    icon_item(p, menu, p->text, MC_ICON_FILE, A_IMPORT, 0);
     if (!p->share_shown) {
-        icon_item(p, menu, "Mein Kontakt teilen\nAls QR-Code und Link", MC_ICON_SEND, A_SHARE, 0);
+        icon_item(p, menu, T(SETTINGS_SHARE), MC_ICON_SEND, A_SHARE, 0);
     }
-    item(p, menu, "← Chats", A_BACK, 0);
+    item(p, menu, T(NAV_CHATS), A_BACK, 0);
     if (p->share_shown) {
-        share_card(p, "Mein Kontakt");
+        share_card(p, T(SETTINGS_SHARE_TITLE));
     }
-    add(p, MC_UI_ROOT, MC_UI_TEXT, "Funkfrequenz und Sendeleistung stehen in den System-Einstellungen.");
+    add(p, MC_UI_ROOT, MC_UI_TEXT, T(SETTINGS_RADIO_HINT));
 }
 
 static void show_quick(page_t *p)
 {
-    add(p, MC_UI_ROOT, MC_UI_HEADING, "Schnellnachrichten");
+    add(p, MC_UI_ROOT, MC_UI_HEADING, T(QUICK_TITLE));
     hint(p);
-    add(p, MC_UI_ROOT, MC_UI_TEXT, "Sie stehen im Chat über dem Eingabefeld. Tippen entfernt eine.");
+    add(p, MC_UI_ROOT, MC_UI_TEXT, T(QUICK_HINT));
     mc_ui_id_t list = add(p, MC_UI_ROOT, MC_UI_LIST, NULL);
     for (int i = 0; i < p->n_quick; i++) {
         icon_item(p, list, p->quick[i], MC_ICON_TRASH, A_QUICK_PICK, i);
     }
     if (p->n_quick < QUICK_MAX) {
-        input(p, MC_UI_ROOT, "Neue Schnellnachricht …");
+        input(p, MC_UI_ROOT, T(QUICK_NEW));
     }
     mc_ui_id_t menu = add(p, MC_UI_ROOT, MC_UI_LIST, NULL);
-    item(p, menu, "← Zurück", A_BACK, 0);
+    item(p, menu, T(NAV_BACK), A_BACK, 0);
 }
 
 static void show_search(page_t *p)
 {
-    add(p, MC_UI_ROOT, MC_UI_HEADING, "Suchen");
-    input(p, MC_UI_ROOT, p->query[0] ? p->query : "Text in allen Chats …");
+    add(p, MC_UI_ROOT, MC_UI_HEADING, T(SEARCH_TITLE));
+    input(p, MC_UI_ROOT, p->query[0] ? p->query : T(SEARCH_INPUT));
     if (p->query[0]) {
         mc_ui_id_t list = add(p, MC_UI_ROOT, MC_UI_LIST, NULL);
         int hits = 0;
@@ -1606,58 +1666,55 @@ static void show_search(page_t *p)
             hits++;
         }
         if (!hits) {
-            add(p, MC_UI_ROOT, MC_UI_TEXT, "Nichts gefunden.");
+            add(p, MC_UI_ROOT, MC_UI_TEXT, T(SEARCH_NONE));
         }
     }
     mc_ui_id_t menu = add(p, MC_UI_ROOT, MC_UI_LIST, NULL);
-    item(p, menu, "← Chats", A_BACK, 0);
+    item(p, menu, T(NAV_CHATS), A_BACK, 0);
 }
 
 static void show_add(page_t *p)
 {
-    add(p, MC_UI_ROOT, MC_UI_HEADING, "Kanal hinzufügen");
+    add(p, MC_UI_ROOT, MC_UI_HEADING, T(ADD_TITLE));
     hint(p);
-    input(p, MC_UI_ROOT, "#name, Name oder „Name Schlüssel“");
+    input(p, MC_UI_ROOT, T(ADD_INPUT));
     mc_ui_id_t card = add(p, MC_UI_ROOT, MC_UI_CARD, NULL);
-    add(p, card, MC_UI_TEXT, "#name: offener Kanal, den jedes MeshCore-Gerät unter dem Namen findet.");
-    add(p, card, MC_UI_TEXT, "Name Schlüssel: einem privaten Kanal beitreten (Schlüssel als Base64).");
-    add(p, card, MC_UI_TEXT, "Nur ein Name: neuer privater Kanal; den Schlüssel zeigen die Kanal-Einstellungen.");
+    add(p, card, MC_UI_TEXT, T(ADD_PUBLIC));
+    add(p, card, MC_UI_TEXT, T(ADD_JOIN));
+    add(p, card, MC_UI_TEXT, T(ADD_CREATE));
     mc_ui_id_t menu = add(p, MC_UI_ROOT, MC_UI_LIST, NULL);
-    icon_item(p, menu, "Von der Karte laden\nLinks aus clipboard.txt", MC_ICON_DOWNLOAD, A_CLIPBOARD, 0);
-    item(p, menu, "← Chats", A_BACK, 0);
+    icon_item(p, menu, T(ADD_LOAD), MC_ICON_DOWNLOAD, A_CLIPBOARD, 0);
+    item(p, menu, T(NAV_CHATS), A_BACK, 0);
 }
 
 static void show_new_contact(page_t *p)
 {
-    add(p, MC_UI_ROOT, MC_UI_HEADING, "Kontakt hinzufügen");
+    add(p, MC_UI_ROOT, MC_UI_HEADING, T(NEWCONTACT_TITLE));
     hint(p);
     mc_ui_id_t card = add(p, MC_UI_ROOT, MC_UI_CARD, NULL);
-    input(p, card, p->new_name[0] ? p->new_name : "Name");
-    p->input2 = add(p, card, MC_UI_INPUT, "Öffentlicher Schlüssel (64 Hex-Zeichen)");
-    mc_ui_id_t c = add(p, card, MC_UI_CHOICE, "Chat|Repeater|Raum|Sensor");
+    input(p, card, p->new_name[0] ? p->new_name : T(NEWCONTACT_NAME));
+    p->input2 = add(p, card, MC_UI_INPUT, T(NEWCONTACT_KEY));
+    mc_ui_id_t c = add(p, card, MC_UI_CHOICE, T(NEWCONTACT_TYPES));
     mc_gate_ui_set_value(p->app, c, p->new_type);
     on_tap(p, c, A_NEW_TYPE, 0);
-    add(p, card, MC_UI_TEXT, "Erst den Namen, dann den Schlüssel eingeben: Mit dem Schlüssel wird der Kontakt angelegt.");
+    add(p, card, MC_UI_TEXT, T(NEWCONTACT_HINT));
     mc_ui_id_t list = add(p, MC_UI_ROOT, MC_UI_LIST, NULL);
-    icon_item(p, list,
-              "Von der Karte laden\nLinks meshcore://… aus clipboard.txt im Ordner data/os.mosscode.meshcore",
-              MC_ICON_DOWNLOAD, A_CLIPBOARD, 0);
-    item(p, list, "← Kontakte", A_BACK, 0);
+    icon_item(p, list, T(NEWCONTACT_LOAD), MC_ICON_DOWNLOAD, A_CLIPBOARD, 0);
+    item(p, list, T(NAV_CONTACTS), A_BACK, 0);
 }
 
 /* ---- servers: login, status, telemetry, regions, console --------------------- */
 
-/* @p v / 10^@p dec with a decimal comma: "12,34". */
+/* @p v / 10^@p dec with the decimal comma (or point): "12,34". */
 static void fixed(char *out, size_t size, int32_t v, int dec)
 {
-    static const char *const FRAC[] = {"", "%s%lld,%01lld", "%s%lld,%02lld", "%s%lld,%03lld", "%s%lld,%04lld"};
     static const int32_t POW10[] = {1, 10, 100, 1000, 10000};
     int d = dec < 0 ? 0 : dec > 4 ? 4 : dec;
     long long a = v < 0 ? -(long long)v : v;
     if (d == 0) {
         snprintf(out, size, "%s%lld", v < 0 ? "-" : "", a);
     } else {
-        snprintf(out, size, FRAC[d], v < 0 ? "-" : "", a / POW10[d], a % POW10[d]);
+        snprintf(out, size, "%s%lld%s%0*lld", v < 0 ? "-" : "", a / POW10[d], T(DECIMAL), d, a % POW10[d]);
     }
 }
 
@@ -1665,20 +1722,20 @@ static void fixed(char *out, size_t size, int32_t v, int dec)
 typedef struct {
     uint8_t type;
     uint8_t dec;
-    const char *name;
+    unsigned name; /* text id */
     const char *unit;
 } lpp_kind_t;
 
 static const lpp_kind_t LPP_KINDS[] = {
-    {0, 0, "Digitaleingang", ""}, {1, 0, "Digitalausgang", ""}, {2, 2, "Analogeingang", ""},
-    {3, 2, "Analogausgang", ""},  {100, 0, "Messwert", ""},      {101, 0, "Helligkeit", " lx"},
-    {102, 0, "Anwesenheit", ""},  {103, 1, "Temperatur", " °C"}, {104, 1, "Luftfeuchte", " %"},
-    {113, 3, "Beschleunigung", " g"}, {115, 1, "Luftdruck", " hPa"}, {116, 2, "Spannung", " V"},
-    {117, 3, "Strom", " A"},      {118, 0, "Frequenz", " Hz"},   {120, 0, "Anteil", " %"},
-    {121, 0, "Höhe", " m"},       {125, 0, "Konzentration", " ppm"}, {128, 0, "Leistung", " W"},
-    {130, 3, "Entfernung", " m"}, {131, 3, "Energie", " kWh"},   {132, 0, "Richtung", "°"},
-    {133, 0, "Zeit", ""},         {134, 2, "Drehrate", " °/s"},  {135, 0, "Farbe", ""},
-    {136, 4, "Position", ""},     {142, 0, "Schalter", ""},
+    {0, 0, T_LPP_DIGITAL_IN, ""}, {1, 0, T_LPP_DIGITAL_OUT, ""}, {2, 2, T_LPP_ANALOG_IN, ""},
+    {3, 2, T_LPP_ANALOG_OUT, ""}, {100, 0, T_LPP_VALUE, ""},      {101, 0, T_LPP_BRIGHTNESS, " lx"},
+    {102, 0, T_LPP_PRESENCE, ""}, {103, 1, T_LPP_TEMPERATURE, " °C"}, {104, 1, T_LPP_HUMIDITY, " %"},
+    {113, 3, T_LPP_ACCELERATION, " g"}, {115, 1, T_LPP_PRESSURE, " hPa"}, {116, 2, T_LPP_VOLTAGE, " V"},
+    {117, 3, T_LPP_CURRENT, " A"}, {118, 0, T_LPP_FREQUENCY, " Hz"}, {120, 0, T_LPP_PERCENTAGE, " %"},
+    {121, 0, T_LPP_ALTITUDE, " m"}, {125, 0, T_LPP_CONCENTRATION, " ppm"}, {128, 0, T_LPP_POWER, " W"},
+    {130, 3, T_LPP_DISTANCE, " m"}, {131, 3, T_LPP_ENERGY, " kWh"}, {132, 0, T_LPP_DIRECTION, "°"},
+    {133, 0, T_LPP_TIME, ""},     {134, 2, T_LPP_GYRO, " °/s"},  {135, 0, T_LPP_COLOUR, ""},
+    {136, 4, T_LPP_POSITION, ""}, {142, 0, T_LPP_SWITCH, ""},
 };
 
 static void reading_line(page_t *p, const mc_gate_mesh_reading_t *r, char *out, size_t size)
@@ -1692,33 +1749,37 @@ static void reading_line(page_t *p, const mc_gate_mesh_reading_t *r, char *out, 
     char a[24], b[24], c[24];
     size_t o;
     if (!k) {
-        o = (size_t)snprintf(out, size, "Typ %u: %ld", r->type, (long)r->v[0]);
+        o = mc_text_fmt(out, size, T(LPP_UNKNOWN), NUM(r->type), SNUM(r->v[0]));
     } else if (r->type == 136) { /* lat, lon in 0.0001°, alt in 0.01 m */
         fixed(a, sizeof(a), r->v[0], 4);
         fixed(b, sizeof(b), r->v[1], 4);
-        o = (size_t)snprintf(out, size, "Position: %s, %s", a, b);
+        o = mc_text_fmt(out, size, T(LPP_POSITION_LINE), a, b);
         if (r->v[2] && o < size) { /* nodes without GPS send no altitude */
+            char alt[48];
             fixed(c, sizeof(c), r->v[2], 2);
-            o += (size_t)snprintf(out + o, size - o, " · Höhe %s m", c);
+            mc_text_fmt(alt, sizeof(alt), T(LPP_HEIGHT), c);
+            o += (size_t)snprintf(out + o, size - o, " · %s", alt);
         }
     } else if (r->type == 0 || r->type == 1 || r->type == 102 || r->type == 142) {
-        o = (size_t)snprintf(out, size, "%s: %s", k->name, r->v[0] ? "an" : "aus");
+        o = (size_t)snprintf(out, size, "%s: %s", text(k->name), r->v[0] ? T(LPP_ON) : T(LPP_OFF));
     } else if (r->type == 133) {
         when(p, (uint32_t)r->v[0], a, sizeof(a));
-        o = (size_t)snprintf(out, size, "%s: %s", k->name, a);
+        o = (size_t)snprintf(out, size, "%s: %s", text(k->name), a);
     } else if (r->type == 135) {
-        o = (size_t)snprintf(out, size, "Farbe: R %ld, G %ld, B %ld", (long)r->v[0], (long)r->v[1], (long)r->v[2]);
+        o = mc_text_fmt(out, size, T(LPP_COLOUR_LINE), SNUM(r->v[0]), SNUM(r->v[1]), SNUM(r->v[2]));
     } else if (r->n == 3) {
         fixed(a, sizeof(a), r->v[0], k->dec);
         fixed(b, sizeof(b), r->v[1], k->dec);
         fixed(c, sizeof(c), r->v[2], k->dec);
-        o = (size_t)snprintf(out, size, "%s: %s / %s / %s%s", k->name, a, b, c, k->unit);
+        o = (size_t)snprintf(out, size, "%s: %s / %s / %s%s", text(k->name), a, b, c, k->unit);
     } else {
         fixed(a, sizeof(a), r->type == 104 ? r->v[0] * 5 : r->v[0], k->dec); /* humidity in 0.5 % */
-        o = (size_t)snprintf(out, size, "%s: %s%s", k->name, a, k->unit);
+        o = (size_t)snprintf(out, size, "%s: %s%s", text(k->name), a, k->unit);
     }
     if (r->channel != 1 && o < size) {
-        snprintf(out + o, size - o, " (Kanal %u)", r->channel);
+        char ch[32];
+        mc_text_fmt(ch, sizeof(ch), T(LPP_CHANNEL), NUM(r->channel));
+        snprintf(out + o, size - o, " %s", ch);
     }
 }
 
@@ -1727,11 +1788,11 @@ static void duration(char *out, size_t size, uint32_t secs)
 {
     uint32_t m = secs / 60, h = m / 60, d = h / 24;
     if (d) {
-        snprintf(out, size, "%u T %u h", (unsigned)d, (unsigned)(h % 24));
+        mc_text_fmt(out, size, T(DURATION_DAYS), NUM(d), NUM(h % 24));
     } else if (h) {
-        snprintf(out, size, "%u h %u min", (unsigned)h, (unsigned)(m % 60));
+        mc_text_fmt(out, size, T(DURATION_HOURS), NUM(h), NUM(m % 60));
     } else {
-        snprintf(out, size, "%u min", (unsigned)m);
+        mc_text_fmt(out, size, T(DURATION_MINUTES), NUM(m));
     }
 }
 
@@ -1742,24 +1803,27 @@ static void status_text(const mc_gate_mesh_status_t *st, uint8_t type, char *out
     duration(up, sizeof(up), st->uptime_secs);
     duration(air, sizeof(air), st->air_secs);
     snr_text(snr, sizeof(snr), (int8_t)(st->last_snr_x4 < -128 ? -128 : st->last_snr_x4 > 127 ? 127 : st->last_snr_x4));
-    size_t o = (size_t)snprintf(out, size,
-                                "Akku %s V · läuft seit %s\n"
-                                "Empfangen %u (Flut %u, direkt %u)\n"
-                                "Gesendet %u (Flut %u, direkt %u) · Sendezeit %s\n"
-                                "Rauschen %d dBm · zuletzt RSSI %d dBm, SNR %s dB\n"
-                                "Warteschlange %u · doppelt %u Flut, %u direkt",
-                                v, up, (unsigned)st->packets_recv, (unsigned)st->recv_flood,
-                                (unsigned)st->recv_direct, (unsigned)st->packets_sent, (unsigned)st->sent_flood,
-                                (unsigned)st->sent_direct, air, st->noise_floor, st->last_rssi, snr,
-                                st->tx_queue, st->flood_dups, st->direct_dups);
+    char line[128];
+    size_t o = mc_text_fmt(out, size, T(STATUS_L1), v, up);
+    mc_text_fmt(line, sizeof(line), T(STATUS_L2), NUM(st->packets_recv), NUM(st->recv_flood), NUM(st->recv_direct));
+    o += (size_t)snprintf(out + o, o < size ? size - o : 0, "\n%s", line);
+    mc_text_fmt(line, sizeof(line), T(STATUS_L3), NUM(st->packets_sent), NUM(st->sent_flood), NUM(st->sent_direct),
+                air);
+    o += (size_t)snprintf(out + o, o < size ? size - o : 0, "\n%s", line);
+    mc_text_fmt(line, sizeof(line), T(STATUS_L4), SNUM(st->noise_floor), SNUM(st->last_rssi), snr);
+    o += (size_t)snprintf(out + o, o < size ? size - o : 0, "\n%s", line);
+    mc_text_fmt(line, sizeof(line), T(STATUS_L5), NUM(st->tx_queue), NUM(st->flood_dups), NUM(st->direct_dups));
+    o += (size_t)snprintf(out + o, o < size ? size - o : 0, "\n%s", line);
     if (o >= size) {
         return;
     }
     if (type == 3) {
-        snprintf(out + o, size - o, "\nBeiträge: %u gespeichert, %u zugestellt", st->posted, st->pushed);
+        mc_text_fmt(line, sizeof(line), T(STATUS_POSTS), NUM(st->posted), NUM(st->pushed));
+        snprintf(out + o, size - o, "\n%s", line);
     } else if (st->rx_air_secs || st->recv_errors) {
         duration(air, sizeof(air), st->rx_air_secs);
-        snprintf(out + o, size - o, "\nEmpfangszeit %s · Empfangsfehler %u", air, (unsigned)st->recv_errors);
+        mc_text_fmt(line, sizeof(line), T(STATUS_RX), air, NUM(st->recv_errors));
+        snprintf(out + o, size - o, "\n%s", line);
     }
 }
 
@@ -1795,29 +1859,27 @@ static void remote_card(page_t *p, uint8_t type)
         memcmp(r->key, p->contact_key, MC_GATE_MESH_KEY_LEN) != 0) {
         return;
     }
-    static const char *const TITLES[] = {"", "Anmelden", "Status", "Telemetrie", "Regionen"};
+    static const unsigned TITLES[] = {0, T_REMOTE_LOGIN, T_REMOTE_STATUS, T_REMOTE_TELEMETRY, T_REMOTE_REGIONS};
     mc_ui_id_t card = add(p, MC_UI_ROOT, MC_UI_CARD, NULL);
-    add(p, card, MC_UI_DIVIDER, TITLES[r->kind < 5 ? r->kind : 0]);
+    add(p, card, MC_UI_DIVIDER, r->kind > 0 && r->kind < 5 ? text(TITLES[r->kind]) : "");
     switch (r->state) {
     case MC_GATE_MESH_REMOTE_WAITING:
-        add(p, card, MC_UI_TEXT, "Warte auf Antwort …");
+        add(p, card, MC_UI_TEXT, T(WAITING));
         return;
     case MC_GATE_MESH_REMOTE_DENIED:
-        add(p, card, MC_UI_TEXT, "Abgelehnt.");
+        add(p, card, MC_UI_TEXT, T(REMOTE_DENIED));
         return;
     case MC_GATE_MESH_REMOTE_NO_ANSWER:
         add(p, card, MC_UI_TEXT,
-            r->kind == MC_GATE_MESH_REMOTE_LOGIN
-                ? "Keine Antwort: falsches Passwort, oder der Knoten ist nicht erreichbar."
-                : "Keine Antwort. Der Knoten ist nicht erreichbar oder gibt das nicht heraus.");
+            r->kind == MC_GATE_MESH_REMOTE_LOGIN ? T(REMOTE_NOANSWER_LOGIN) : T(REMOTE_NOANSWER));
         return;
     default:
         break;
     }
     switch (r->kind) {
     case MC_GATE_MESH_REMOTE_LOGIN:
-        snprintf(p->text, sizeof(p->text), "Angemeldet als %s.%s", r->admin ? "Admin" : ROLE_NAMES[r->permissions & 3],
-                 type == 3 ? "\nNeue Beiträge kommen im Chat des Raums an." : "");
+        mc_text_fmt(p->text, sizeof(p->text), type == 3 ? T(REMOTE_LOGGED_ROOM) : T(REMOTE_LOGGED),
+                    r->admin ? T(ROLE_ADMIN) : text(ROLE_NAMES[r->permissions & 3]));
         add(p, card, MC_UI_TEXT, p->text);
         break;
     case MC_GATE_MESH_REMOTE_STATUS:
@@ -1826,7 +1888,7 @@ static void remote_card(page_t *p, uint8_t type)
         break;
     case MC_GATE_MESH_REMOTE_TELEMETRY:
         if (!r->n) {
-            add(p, card, MC_UI_TEXT, "Keine Werte: Er gibt nichts heraus, oder nur angemeldeten Kontakten.");
+            add(p, card, MC_UI_TEXT, T(REMOTE_TELEMETRY_NONE));
         }
         for (unsigned i = 0; i < r->n && i < MC_GATE_MESH_READINGS_MAX; i++) {
             reading_line(p, &r->readings[i], p->text, sizeof(p->text));
@@ -1842,12 +1904,12 @@ static void remote_card(page_t *p, uint8_t type)
         bool wildcard = strcmp(r->text, "*") == 0 || strncmp(r->text, "*,", 2) == 0 || strstr(r->text, ",*") != NULL;
         if (!chips[0]) {
             add(p, card, MC_UI_TEXT,
-                wildcard ? "Keine Regionen: gibt alle Floods weiter." : "Gibt keine Floods weiter.");
+                wildcard ? T(REMOTE_REGIONS_ALL) : T(REMOTE_REGIONS_NONE));
             break;
         }
-        add(p, card, MC_UI_TEXT, "Gibt Floods dieser Regionen weiter. Antippen nimmt sie als eigenen Bereich:");
+        add(p, card, MC_UI_TEXT, T(REMOTE_REGIONS_LIST));
         on_tap(p, add(p, card, MC_UI_CHIPS, chips), A_REGION_PICK, -1);
-        add(p, card, MC_UI_TEXT, wildcard ? "Floods ohne Bereich gibt er auch weiter." : "Floods ohne Bereich nicht.");
+        add(p, card, MC_UI_TEXT, wildcard ? T(REMOTE_UNSCOPED_YES) : T(REMOTE_UNSCOPED_NO));
         break;
     }
     default:
@@ -1858,7 +1920,7 @@ static void remote_card(page_t *p, uint8_t type)
 static void show_remote(page_t *p)
 {
     if (mc_gate_mesh_contact_info(p->app, p->contact_key, &p->info) != MC_OK) {
-        p->hint = "Kontakt nicht mehr da.";
+        p->hint = T(CONTACT_GONE);
         show(p, S_CONTACTS);
         return;
     }
@@ -1872,41 +1934,38 @@ static void show_remote(page_t *p)
         if (in) {
             char t[32];
             when(p, ss.since, t, sizeof(t));
-            snprintf(p->text, sizeof(p->text), "Angemeldet als %s%s%s", ss.admin ? "Admin" : ROLE_NAMES[ss.permissions & 3],
-                     ss.since > 1735689600u ? " seit " : "", ss.since > 1735689600u ? t : "");
+            mc_text_fmt(p->text, sizeof(p->text), ss.since > 1735689600u ? T(REMOTE_SESSION_SINCE) : T(REMOTE_SESSION),
+                        ss.admin ? T(ROLE_ADMIN) : text(ROLE_NAMES[ss.permissions & 3]), t);
             add(p, card, MC_UI_TEXT, p->text);
         } else {
             add(p, card, MC_UI_TEXT,
-                type == 3 ? "Nicht angemeldet. Ein Raum schickt seine Beiträge, Status und Telemetrie erst nach "
-                            "dem Anmelden."
-                          : "Nicht angemeldet. Status und Telemetrie gibt es nach dem Anmelden (auch als Gast), "
-                            "die Konsole nur für Admins.");
-            p->input2 = add(p, card, MC_UI_INPUT, "Passwort …");
+                type == 3 ? T(REMOTE_OUT_ROOM) : T(REMOTE_OUT_SERVER));
+            p->input2 = add(p, card, MC_UI_INPUT, T(REMOTE_PASSWORD));
         }
     }
     mc_ui_id_t list = add(p, MC_UI_ROOT, MC_UI_LIST, NULL);
     if (is_server(type) && !in) {
-        icon_item(p, list, "Als Gast anmelden\nOhne Passwort, oder wenn er mich kennt", MC_ICON_USER, A_LOGIN_GUEST, 0);
+        icon_item(p, list, T(REMOTE_GUEST), MC_ICON_USER, A_LOGIN_GUEST, 0);
     }
     /* servers answer requests only to those in their access list: after a login */
     if (in) {
-        icon_item(p, list, "Status abfragen\nAkku, Laufzeit, Pakete, Signal", MC_ICON_LIST, A_STATUS, 0);
+        icon_item(p, list, T(REMOTE_REQ_STATUS), MC_ICON_LIST, A_STATUS, 0);
     }
     if (in || !is_server(type)) {
-        icon_item(p, list, "Telemetrie abfragen\nAkku, Position, Sensoren", MC_ICON_SLIDERS, A_TELEMETRY, 0);
+        icon_item(p, list, T(REMOTE_REQ_TELEMETRY), MC_ICON_SLIDERS, A_TELEMETRY, 0);
     }
     if (type == 2) {
-        icon_item(p, list, "Regionen abfragen\nFür welche Bereiche er Floods weitergibt", MC_ICON_TOWER, A_REGIONS, 0);
+        icon_item(p, list, T(REMOTE_REQ_REGIONS), MC_ICON_TOWER, A_REGIONS, 0);
     }
     if (in && ss.admin) {
-        icon_item(p, list, "Konsole\nBefehle an den Knoten", MC_ICON_EDIT, A_CONSOLE, 0);
+        icon_item(p, list, T(REMOTE_CONSOLE), MC_ICON_EDIT, A_CONSOLE, 0);
     }
     if (in) {
-        icon_item(p, list, "Abmelden", MC_ICON_LOCK, A_LOGOUT, 0);
+        icon_item(p, list, T(REMOTE_LOGOUT), MC_ICON_LOCK, A_LOGOUT, 0);
     }
     remote_card(p, type);
     mc_ui_id_t menu = add(p, MC_UI_ROOT, MC_UI_LIST, NULL);
-    item(p, menu, "← Zurück", A_BACK, 0);
+    item(p, menu, T(NAV_BACK), A_BACK, 0);
 }
 
 static void show_console(page_t *p)
@@ -1915,7 +1974,7 @@ static void show_console(page_t *p)
     if (mc_gate_mesh_contact_info(p->app, p->contact_key, &p->info) == MC_OK) {
         snprintf(name, sizeof(name), "%s", p->info.name);
     }
-    snprintf(p->text, sizeof(p->text), "Konsole: %s", name);
+    mc_text_fmt(p->text, sizeof(p->text), T(CONSOLE_TITLE), name);
     add(p, MC_UI_ROOT, MC_UI_HEADING, p->text);
     hint(p);
     uint32_t idx[CHAT_PAGE];
@@ -1928,7 +1987,7 @@ static void show_console(page_t *p)
         }
     }
     if (!n) {
-        add(p, MC_UI_ROOT, MC_UI_TEXT, "Noch keine Befehle. Er antwortet nur Admins.");
+        add(p, MC_UI_ROOT, MC_UI_TEXT, T(CONSOLE_NONE));
     }
     for (int k = n - 1; k >= 0; k--) {
         if (mc_gate_mesh_message_ex(p->app, idx[k], &p->msg) != MC_OK) {
@@ -1941,9 +2000,9 @@ static void show_console(page_t *p)
         mc_gate_ui_set_value(p->app, b, p->msg.m.state != MC_GATE_MESH_IN);
     }
     on_tap(p, add(p, MC_UI_ROOT, MC_UI_CHIPS, CLI_CHIPS), A_CLI_PICK, -1);
-    input(p, MC_UI_ROOT, "Befehl …");
+    input(p, MC_UI_ROOT, T(CONSOLE_INPUT));
     mc_ui_id_t menu = add(p, MC_UI_ROOT, MC_UI_LIST, NULL);
-    item(p, menu, "← Zurück", A_BACK, 0);
+    item(p, menu, T(NAV_BACK), A_BACK, 0);
 }
 
 /* ---- positions -------------------------------------------------------------- */
@@ -1971,7 +2030,6 @@ static double sqrt_d(double v)
  * approximation (fine within radio range). */
 static uint32_t distance(int32_t lat_a, int32_t lon_a, int32_t lat_b, int32_t lon_b, const char **dir)
 {
-    static const char *const DIRS[8] = {"N", "NO", "O", "SO", "S", "SW", "W", "NW"};
     double dlat = (lat_b - lat_a) / 1e6, dlon = (lon_b - lon_a) / 1e6;
     if (dlon > 180) {
         dlon -= 360;
@@ -1988,7 +2046,7 @@ static uint32_t distance(int32_t lat_a, int32_t lon_a, int32_t lat_b, int32_t lo
     } else {
         s = east >= 0 ? (north >= 0 ? 1 : 3) : (north >= 0 ? 7 : 5);
     }
-    *dir = DIRS[s];
+    *dir = text(DIRS[s]);
     double m = sqrt_d(north * north + east * east);
     return m > 4e9 ? 4000000000u : (uint32_t)m;
 }
@@ -1998,7 +2056,7 @@ static void distance_text(char *out, size_t size, uint32_t m)
     if (m < 1000) {
         snprintf(out, size, "%u m", (unsigned)m);
     } else if (m < 10000) {
-        snprintf(out, size, "%u,%u km", (unsigned)(m / 1000), (unsigned)(m % 1000 / 100));
+        snprintf(out, size, "%u%s%u km", (unsigned)(m / 1000), T(DECIMAL), (unsigned)(m % 1000 / 100));
     } else {
         snprintf(out, size, "%u km", (unsigned)((m + 500) / 1000));
     }
@@ -2006,7 +2064,7 @@ static void distance_text(char *out, size_t size, uint32_t m)
 
 static void show_map(page_t *p)
 {
-    add(p, MC_UI_ROOT, MC_UI_HEADING, "Positionen");
+    add(p, MC_UI_ROOT, MC_UI_HEADING, T(MAP_TITLE));
     hint(p);
     mc_gate_mesh_prefs_t prefs = {0};
     mc_gate_mesh_info_t info = {0};
@@ -2055,11 +2113,11 @@ static void show_map(page_t *p)
         char la[16], lo[16];
         coord(la, sizeof(la), prefs.lat_e6);
         coord(lo, sizeof(lo), prefs.lon_e6);
-        snprintf(p->text, sizeof(p->text), "Von meiner Position %s, %s aus, die nächsten zuerst.", la, lo);
+        mc_text_fmt(p->text, sizeof(p->text), T(MAP_FROM), la, lo);
         add(p, MC_UI_ROOT, MC_UI_TEXT, p->text);
     } else {
         add(p, MC_UI_ROOT, MC_UI_TEXT,
-            "Ohne eigene Position fehlen Entfernung und Richtung. Sie steht in den Einstellungen.");
+            T(MAP_NOOWN));
     }
     mc_ui_id_t list = add(p, MC_UI_ROOT, MC_UI_LIST, NULL);
     for (int i = 0; i < n; i++) {
@@ -2081,21 +2139,23 @@ static void show_map(page_t *p)
         icon_item(p, list, p->text, icon, A_CONTACT, i);
     }
     if (!n) {
-        add(p, MC_UI_ROOT, MC_UI_TEXT, "Noch hat kein Kontakt eine Position gesendet.");
+        add(p, MC_UI_ROOT, MC_UI_TEXT, T(MAP_NONE));
     }
     if (more || without) {
         size_t o = 0;
         p->text[0] = '\0';
         if (more) {
-            o = (size_t)snprintf(p->text, sizeof(p->text), own ? "%d weitere, weiter weg." : "%d weitere.", more);
+            o = mc_text_fmt(p->text, sizeof(p->text), own ? T(MAP_MORE_FAR) : T(MAP_MORE), NUM(more));
         }
         if (without && o < sizeof(p->text)) {
-            snprintf(p->text + o, sizeof(p->text) - o, "%s%d ohne Position.", o ? " " : "", without);
+            char w[64];
+            mc_text_fmt(w, sizeof(w), T(MAP_WITHOUT), NUM(without));
+            snprintf(p->text + o, sizeof(p->text) - o, "%s%s", o ? " " : "", w);
         }
         add(p, MC_UI_ROOT, MC_UI_TEXT, p->text);
     }
     mc_ui_id_t menu = add(p, MC_UI_ROOT, MC_UI_LIST, NULL);
-    item(p, menu, "← Chats", A_BACK, 0);
+    item(p, menu, T(NAV_CHATS), A_BACK, 0);
 }
 
 static void show(page_t *p, screen_t screen)
@@ -2176,8 +2236,7 @@ static void send_text(page_t *p, const char *text)
         }
         p->older = 0;
     } else {
-        p->hint = err == MC_ERR_NOT_FOUND ? "Kontakt unbekannt: Er muss sich erst wieder bekannt machen."
-                                          : "Senden ging nicht.";
+        p->hint = err == MC_ERR_NOT_FOUND ? T(HINT_UNKNOWN_CONTACT) : T(HINT_SEND_FAILED);
     }
     show(p, S_CHAT);
 }
@@ -2190,14 +2249,13 @@ static void link_added(page_t *p, link_kind_t k, mc_err_t err, uint32_t slot, sc
         return;
     }
     if (err == MC_OK) {
-        p->hint = "Kontakt hinzugefügt.";
+        p->hint = T(HINT_CONTACT_ADDED);
         p->contact_from = S_CONTACTS;
         show(p, S_CONTACT);
         return;
     }
-    p->hint = err == MC_ERR_FULL ? (k == L_CHANNEL ? "Alle Kanäle belegt: erst einen entfernen."
-                                                   : "Kontaktliste voll: erst einen Kontakt vergessen.")
-                                 : "Link ungültig.";
+    p->hint = err == MC_ERR_FULL ? (k == L_CHANNEL ? T(HINT_CHANNELS_FULL) : T(HINT_CONTACTS_FULL))
+                                 : T(HINT_LINK_INVALID);
     show(p, stay);
 }
 
@@ -2224,9 +2282,9 @@ static void add_channel(page_t *p, char *t)
         open_chat(p, (uint8_t)slot, NULL, NULL);
         return;
     }
-    p->hint = err == MC_ERR_FULL ? "Alle Kanäle belegt: erst einen entfernen."
-              : err == MC_ERR_INVALID_ARG ? "Name oder Schlüssel ungültig (Schlüssel: Base64, 16 oder 32 Bytes)."
-                                          : "Kanal ließ sich nicht anlegen.";
+    p->hint = err == MC_ERR_FULL          ? T(HINT_CHANNELS_FULL)
+              : err == MC_ERR_INVALID_ARG ? T(HINT_CHANNEL_INVALID)
+                                          : T(HINT_CHANNEL_FAILED);
     show(p, S_ADD);
 }
 
@@ -2258,16 +2316,16 @@ static void on_input(page_t *p)
     case S_CHANNEL:
         if (t[0]) {
             mc_err_t err = mc_gate_mesh_channel_rename(p->app, p->chat_channel, t);
-            p->hint = err == MC_OK ? "Umbenannt." : "Name ungültig (bis 31 Bytes).";
+            p->hint = err == MC_OK ? T(HINT_RENAMED) : T(HINT_NAME_INVALID);
             show(p, S_CHANNEL);
         }
         break;
     case S_SETTINGS:
         if (t[0] && strlen(t) < 32 && mc_gate_mesh_set_name(p->app, t) == MC_OK) {
             mc_gate_mesh_advert(p->app);
-            p->hint = "Name geändert und bekannt gemacht.";
+            p->hint = T(HINT_NAME_CHANGED);
         } else if (t[0]) {
-            p->hint = "Name ungültig (bis 31 Bytes).";
+            p->hint = T(HINT_NAME_INVALID);
         }
         show(p, S_SETTINGS);
         break;
@@ -2287,14 +2345,14 @@ static void on_input(page_t *p)
             uint8_t hops[MC_GATE_MESH_PROBE_HOPS];
             int n = parse_path(t, hops);
             mc_err_t err = n < 0 ? MC_ERR_INVALID_ARG : mc_gate_mesh_set_path(p->app, p->contact_key, hops, (uint32_t)n);
-            p->hint = err == MC_OK ? "Weg gesetzt." : "Weg ungültig: ein Byte je Sprung in Hex wie A1 7F, oder „direkt“.";
+            p->hint = err == MC_OK ? T(HINT_PATH_SET) : T(HINT_PATH_INVALID);
             show(p, S_CONTACT);
         }
         break;
     case S_CONSOLE:
         if (t[0]) {
             mc_err_t err = mc_gate_mesh_command(p->app, p->contact_key, t);
-            p->hint = err == MC_OK ? NULL : "Senden ging nicht.";
+            p->hint = err == MC_OK ? NULL : T(HINT_SEND_FAILED);
             show(p, S_CONSOLE);
         }
         break;
@@ -2335,34 +2393,33 @@ static void on_input2(page_t *p)
         } else {
             ok = false;
         }
-        p->hint = !ok          ? "Position ungültig: Breite, Länge in Grad mit Punkt, z. B. 52.52, 13.405."
-                  : lat || lon ? "Position gespeichert."
-                               : "Position entfernt.";
+        p->hint = !ok          ? T(HINT_POS_INVALID)
+                  : lat || lon ? T(HINT_POS_SAVED)
+                               : T(HINT_POS_REMOVED);
         show(p, S_SETTINGS);
     } else if (p->screen == S_REMOTE) {
         mc_err_t err = strlen(t) > MC_GATE_MESH_PASSWORD_MAX ? MC_ERR_INVALID_ARG
                                                              : mc_gate_mesh_login(p->app, p->contact_key, t);
         p->remote_mine = err == MC_OK;
         p->hint = err == MC_OK              ? NULL
-                  : err == MC_ERR_INVALID_ARG ? "Passwort zu lang: MeshCore nimmt bis 15 Zeichen."
-                                              : "Senden ging nicht.";
+                  : err == MC_ERR_INVALID_ARG ? T(HINT_PASSWORD_LONG)
+                                              : T(HINT_SEND_FAILED);
         show(p, S_REMOTE);
     } else if (p->screen == S_NEW_CONTACT) {
         uint8_t pub[32];
         mc_err_t err = MC_ERR_INVALID_ARG;
         if (!p->new_name[0]) {
-            p->hint = "Erst den Namen eingeben.";
+            p->hint = T(HINT_NAME_FIRST);
         } else if (!parse_hex(t, pub, sizeof(pub))) {
-            p->hint = "Schlüssel ungültig: 64 Hex-Zeichen (32 Bytes).";
+            p->hint = T(HINT_KEY_INVALID);
         } else {
             err = mc_gate_mesh_contact_add(p->app, pub, p->new_name, (uint32_t)p->new_type + 1);
-            p->hint = err == MC_ERR_FULL ? "Kontaktliste voll: erst einen Kontakt vergessen."
-                                         : "Das ist kein fremder Schlüssel.";
+            p->hint = err == MC_ERR_FULL ? T(HINT_CONTACTS_FULL) : T(HINT_KEY_OWN);
         }
         if (err == MC_OK) {
             memcpy(p->contact_key, pub, MC_GATE_MESH_KEY_LEN);
             p->new_name[0] = '\0';
-            p->hint = "Kontakt hinzugefügt.";
+            p->hint = T(HINT_CONTACT_ADDED);
             p->contact_from = S_CONTACTS;
             show(p, S_CONTACT);
             return;
@@ -2381,12 +2438,14 @@ static void set_scope(page_t *p, const char *name)
     snprintf(prefs.scope, sizeof(prefs.scope), "%s", name);
     mc_err_t err = strlen(name) < sizeof(prefs.scope) ? mc_gate_mesh_set_prefs(p->app, &prefs) : MC_ERR_INVALID_ARG;
     if (err != MC_OK) {
-        p->hint = "Bereich ungültig: Buchstaben, Ziffern, - _ . (bis 31 Zeichen).";
+        p->hint = T(HINT_SCOPE_INVALID);
     } else if (name[0]) {
-        snprintf(p->hint_buf, sizeof(p->hint_buf), "Bereich %s%s gesetzt.", name[0] == '#' ? "" : "#", name);
+        char scope[40];
+        snprintf(scope, sizeof(scope), "%s%s", name[0] == '#' ? "" : "#", name);
+        mc_text_fmt(p->hint_buf, sizeof(p->hint_buf), T(HINT_SCOPE_SET), scope);
         p->hint = p->hint_buf;
     } else {
-        p->hint = "Bereich entfernt: Floods gehen ohne Bereich.";
+        p->hint = T(HINT_SCOPE_CLEARED);
     }
 }
 
@@ -2405,8 +2464,8 @@ static void remote_start(page_t *p, mc_err_t err)
 {
     p->remote_mine = err == MC_OK;
     p->hint = err == MC_OK              ? NULL
-              : err == MC_ERR_INVALID_STATE ? "Regionen brauchen einen bekannten Weg: erst Ping oder eine Nachricht."
-                                            : "Senden ging nicht.";
+              : err == MC_ERR_INVALID_STATE ? T(HINT_REGIONS_PATH)
+                                            : T(HINT_SEND_FAILED);
     show(p, S_REMOTE);
 }
 
@@ -2450,7 +2509,7 @@ static void on_click(page_t *p, mc_ui_id_t id, const tap_t *tap, int32_t value)
             if (m->channel == MC_GATE_MESH_DIRECT) {
                 snprintf(p->chat_name, sizeof(p->chat_name), "%s", m->peer);
             } else if (m->channel == MC_GATE_MESH_GONE) {
-                snprintf(p->chat_name, sizeof(p->chat_name), "Entfernte Kanäle");
+                snprintf(p->chat_name, sizeof(p->chat_name), "%s", T(CHAT_REMOVED));
             }
             p->older = 0;
         }
@@ -2476,7 +2535,7 @@ static void on_click(page_t *p, mc_ui_id_t id, const tap_t *tap, int32_t value)
         }
         if (p->screen == S_CHAT) {
             send_text(p, p->quick[i]);
-        } else if (confirmed(p, id, "Entfernen? Nochmal tippen")) {
+        } else if (confirmed(p, id, T(CONFIRM_REMOVE))) {
             memmove(p->quick[i], p->quick[i + 1], (size_t)(p->n_quick - i - 1) * QUICK_LEN);
             p->n_quick--;
             quick_save(p);
@@ -2502,20 +2561,20 @@ static void on_click(page_t *p, mc_ui_id_t id, const tap_t *tap, int32_t value)
         break;
     case A_RESEND:
         err = mc_gate_mesh_resend(p->app, p->msg_seq);
-        p->hint = err == MC_OK ? "Erneut gesendet." : "Senden ging nicht.";
+        p->hint = err == MC_OK ? T(HINT_RESENT) : T(HINT_SEND_FAILED);
         show(p, S_MESSAGE);
         break;
     case A_BLOCK:
-        if (find_message(p, p->msg_seq) && confirmed(p, id, "Wirklich blockieren? Nochmal tippen")) {
+        if (find_message(p, p->msg_seq) && confirmed(p, id, T(CONFIRM_BLOCK))) {
             err = mc_gate_mesh_block(p->app, p->msg.m.peer, true);
-            p->hint = err == MC_OK     ? "Blockiert: Nachrichten dieses Namens kommen nicht mehr an."
-                      : err == MC_ERR_FULL ? "Zu viele Blockierte: erst jemanden freigeben."
-                                           : "Blockieren ging nicht.";
+            p->hint = err == MC_OK     ? T(HINT_BLOCKED)
+                      : err == MC_ERR_FULL ? T(HINT_BLOCK_FULL)
+                                           : T(HINT_BLOCK_FAILED);
             show(p, S_CHAT);
         }
         break;
     case A_DELETE:
-        if (confirmed(p, id, "Wirklich löschen? Nochmal tippen")) {
+        if (confirmed(p, id, T(CONFIRM_DELETE))) {
             mc_gate_mesh_message_delete(p->app, p->msg_seq);
             show(p, p->screen == S_MESSAGE ? S_CHAT : p->screen);
         }
@@ -2552,7 +2611,7 @@ static void on_click(page_t *p, mc_ui_id_t id, const tap_t *tap, int32_t value)
         break;
     case A_RESET_PATH:
         err = mc_gate_mesh_reset_path(p->app, p->contact_key);
-        p->hint = err == MC_OK ? "Weg vergessen: Die nächste Nachricht sucht einen neuen." : "Ging nicht.";
+        p->hint = err == MC_OK ? T(HINT_PATH_RESET) : T(HINT_FAILED);
         show(p, S_CONTACT);
         break;
     case A_SHARE:
@@ -2560,10 +2619,9 @@ static void on_click(page_t *p, mc_ui_id_t id, const tap_t *tap, int32_t value)
         show(p, p->screen);
         break;
     case A_FORGET:
-        if (confirmed(p, id, "Wirklich vergessen? Nochmal tippen")) {
+        if (confirmed(p, id, T(CONFIRM_FORGET))) {
             err = mc_gate_mesh_contact_remove(p->app, p->contact_key);
-            p->hint = err == MC_OK ? "Kontakt vergessen. Er erscheint wieder, wenn er sich bekannt macht."
-                                   : "Vergessen ging nicht.";
+            p->hint = err == MC_OK ? T(HINT_FORGOTTEN) : T(HINT_FORGET_FAILED);
             show(p, S_CONTACTS);
         }
         break;
@@ -2588,23 +2646,23 @@ static void on_click(page_t *p, mc_ui_id_t id, const tap_t *tap, int32_t value)
         break;
     }
     case A_CLEAR:
-        if (confirmed(p, id, "Ganzen Verlauf löschen? Nochmal tippen")) {
+        if (confirmed(p, id, T(CONFIRM_CLEAR))) {
             mc_gate_mesh_chat_clear(p->app, p->chat_channel, p->chat_key);
-            p->hint = "Verlauf gelöscht.";
+            p->hint = T(HINT_CLEARED);
             show(p, p->chat_channel == MC_GATE_MESH_GONE ? S_HOME : S_CHAT);
         }
         break;
     case A_REMOVE_CHANNEL:
-        if (confirmed(p, id, "Wirklich entfernen? Nochmal tippen")) {
+        if (confirmed(p, id, T(CONFIRM_REMOVE_CHANNEL))) {
             err = mc_gate_mesh_channel_remove(p->app, p->chat_channel);
-            p->hint = err == MC_OK ? "Kanal entfernt." : "Entfernen ging nicht.";
+            p->hint = err == MC_OK ? T(HINT_CHANNEL_REMOVED) : T(HINT_REMOVE_FAILED);
             show(p, S_HOME);
         }
         break;
     case A_ADVERT:
     case A_ADVERT_LOCAL:
         err = tap->action == A_ADVERT ? mc_gate_mesh_advert(p->app) : mc_gate_mesh_advert_local(p->app);
-        mc_gate_ui_set_text(p->app, id, err == MC_OK ? "Bekannt gemacht" : "Senden ging nicht");
+        mc_gate_ui_set_text(p->app, id, err == MC_OK ? T(ADVERT_DONE) : T(ADVERT_FAILED));
         break;
     case A_NEW_CONTACTS:
     case A_SHARE_POS:
@@ -2637,8 +2695,7 @@ static void on_click(page_t *p, mc_ui_id_t id, const tap_t *tap, int32_t value)
     case A_COPY:
         if (share_link(p, p->link, sizeof(p->link))) {
             err = mc_gate_fs_write(p->app, CLIPBOARD, p->link, strlen(p->link));
-            mc_gate_ui_set_text(p->app, id, err == MC_OK ? "Kopiert\nclipboard.txt im Ordner data/os.mosscode.meshcore"
-                                                          : "Kopieren ging nicht\nIst eine Karte eingelegt?");
+            mc_gate_ui_set_text(p->app, id, err == MC_OK ? T(COPY_DONE) : T(COPY_FAILED));
         }
         break;
     case A_PING:
@@ -2647,8 +2704,8 @@ static void on_click(page_t *p, mc_ui_id_t id, const tap_t *tap, int32_t value)
                                     : mc_gate_mesh_trace(p->app, p->contact_key);
         p->probing = err == MC_OK;
         p->hint = err == MC_OK              ? NULL
-                  : err == MC_ERR_INVALID_STATE ? "Trace braucht einen bekannten Weg über Repeater."
-                                                : "Senden ging nicht.";
+                  : err == MC_ERR_INVALID_STATE ? T(HINT_TRACE_PATH)
+                                                : T(HINT_SEND_FAILED);
         show(p, S_CONTACT);
         break;
     case A_REMOTE:
@@ -2661,7 +2718,7 @@ static void on_click(page_t *p, mc_ui_id_t id, const tap_t *tap, int32_t value)
     case A_LOGOUT:
         mc_gate_mesh_logout(p->app, p->contact_key);
         p->remote_mine = false;
-        p->hint = "Abgemeldet.";
+        p->hint = T(HINT_LOGGED_OUT);
         show(p, S_REMOTE);
         break;
     case A_STATUS:
@@ -2698,7 +2755,7 @@ static void on_click(page_t *p, mc_ui_id_t id, const tap_t *tap, int32_t value)
         const char *e = strchr(c, '|');
         snprintf(cmd, sizeof(cmd), "%.*s", (int)(e ? (size_t)(e - c) : strlen(c)), c);
         err = mc_gate_mesh_command(p->app, p->contact_key, cmd);
-        p->hint = err == MC_OK ? NULL : "Senden ging nicht.";
+        p->hint = err == MC_OK ? NULL : T(HINT_SEND_FAILED);
         show(p, S_CONSOLE);
         break;
     }
@@ -2710,28 +2767,33 @@ static void on_click(page_t *p, mc_ui_id_t id, const tap_t *tap, int32_t value)
         show(p, S_SETTINGS);
         break;
     case A_EXPORT:
-        if (confirmed(p, id, "Enthält den privaten Schlüssel!\nNochmal tippen zum Exportieren")) {
+        if (confirmed(p, id, T(EXPORT_CONFIRM))) {
             err = mc_gate_mesh_export(p->app);
-            mc_gate_ui_set_text(p->app, id,
-                                err == MC_OK ? "Exportiert\n" MC_GATE_MESH_EXPORT_FILE " – sicher aufbewahren"
-                                : err == MC_ERR_NOT_SUPPORTED ? "Export ging nicht\nIst eine Karte eingelegt?"
-                                                              : "Export ging nicht");
+            if (err == MC_OK) {
+                mc_text_fmt(p->text, sizeof(p->text), T(EXPORT_DONE), MC_GATE_MESH_EXPORT_FILE);
+                mc_gate_ui_set_text(p->app, id, p->text);
+            } else {
+                mc_gate_ui_set_text(p->app, id, err == MC_ERR_NOT_SUPPORTED ? T(EXPORT_NOCARD) : T(EXPORT_FAILED));
+            }
         }
         break;
     case A_IMPORT:
-        if (confirmed(p, id, "Übernimmt Identität und Einstellungen\nNochmal tippen zum Importieren")) {
+        if (confirmed(p, id, T(IMPORT_CONFIRM))) {
             mc_gate_mesh_import_t im = {0};
             err = mc_gate_mesh_import(p->app, &im);
             if (err == MC_OK) {
-                snprintf(p->hint_buf, sizeof(p->hint_buf), "Importiert%s: %u Kontakte, %u Kanäle%s.",
-                         im.identity ? " (mit Identität)" : "", im.contacts, im.channels,
-                         im.skipped ? ", einige ohne Platz" : "");
+                mc_text_fmt(p->hint_buf, sizeof(p->hint_buf), im.identity ? T(IMPORT_DONE_IDENTITY) : T(IMPORT_DONE),
+                            NUM(im.contacts), NUM(im.channels), im.skipped ? T(IMPORT_SKIPPED) : "");
                 p->hint = p->hint_buf;
             } else {
-                p->hint = err == MC_ERR_INVALID_ARG ? "Datei ungültig: keine Mosscode-Sicherung und kein privater Schlüssel."
-                          : err == MC_ERR_NOT_SUPPORTED
-                              ? "Keine Karte, oder die Datei stammt aus einer neueren Version."
-                              : "Keine " MC_GATE_MESH_EXPORT_FILE " im Ordner data/os.mosscode.meshcore der Karte.";
+                if (err == MC_ERR_INVALID_ARG) {
+                    p->hint = T(IMPORT_INVALID);
+                } else if (err == MC_ERR_NOT_SUPPORTED) {
+                    p->hint = T(IMPORT_UNSUPPORTED);
+                } else {
+                    mc_text_fmt(p->hint_buf, sizeof(p->hint_buf), T(IMPORT_NOFILE_EXPORT), MC_GATE_MESH_EXPORT_FILE);
+                    p->hint = p->hint_buf;
+                }
             }
             show(p, S_SETTINGS);
         }
@@ -2741,6 +2803,7 @@ static void on_click(page_t *p, mc_ui_id_t id, const tap_t *tap, int32_t value)
 
 mc_err_t app_meshcore_main(mc_app_t *app)
 {
+    s_app = app;
     page_t *p = mc_gate_mem_alloc(app, MC_GATE_MEM_PSRAM, sizeof(*p));
     if (!p) {
         return MC_ERR_NO_MEM;

@@ -1,0 +1,348 @@
+# owner: os.mosscode.meshcore
+# table: meshcore_texts
+title	MeshCore	MeshCore
+decimal	,	.
+me	Ich	Me
+nav.back	← Zurück	← Back
+nav.chats	← Chats	← Chats
+nav.contacts	← Kontakte	← Contacts
+waiting	Warte auf Antwort …	Waiting for answer …
+type.chat	Chat	Chat
+type.repeater	Repeater	Repeater
+type.room	Raum	Room
+type.sensor	Sensor	Sensor
+filter.all	alle	all
+filter.favourites	Favoriten	Favourites
+filter.chats	Chats	Chats
+filter.repeaters	Repeater	Repeaters
+filter.rooms	Räume	Rooms
+filter.sensors	Sensoren	Sensors
+quick.ok	OK	OK
+quick.omw	Bin unterwegs	On my way
+quick.fine	Alles gut hier	All good here
+quick.later	Melde mich später	Will get back to you later
+quick.where	Wo bist du?	Where are you?
+role.guest	Gast	Guest
+role.readonly	nur lesen	read only
+role.readwrite	lesen und schreiben	read and write
+role.admin	Admin	Admin
+time.unknown	Zeit unbekannt	Time unknown
+time.dated	{1} {2}.{3}. {4}	{1} {3}/{2} {4}
+time.day_long	{1}, {2}.{3}.	{1}, {3}/{2}
+time.today	Heute	Today
+day.short.mo	Mo	Mon
+day.short.tu	Di	Tue
+day.short.we	Mi	Wed
+day.short.th	Do	Thu
+day.short.fr	Fr	Fri
+day.short.sa	Sa	Sat
+day.short.su	So	Sun
+day.long.mo	Montag	Monday
+day.long.tu	Dienstag	Tuesday
+day.long.we	Mittwoch	Wednesday
+day.long.th	Donnerstag	Thursday
+day.long.fr	Freitag	Friday
+day.long.sa	Samstag	Saturday
+day.long.su	Sonntag	Sunday
+hops.one	{1} Sprung	{1} hop
+hops.other	{1} Sprünge	{1} hops
+hops.n.one	{1} Sprünge	{1} hop
+hops.n.other	{1} Sprünge	{1} hops
+path.unknown	Weg unbekannt	Path unknown
+path.direct	direkt	direct
+chat.public	Öffentlicher Kanal	Public channel
+chat.removed	Entfernte Kanäle	Removed channels
+chat.empty	Noch keine Nachrichten.	No messages yet.
+chat.older	↑ Ältere Nachrichten	↑ Older messages
+chat.newer	↓ Neuere Nachrichten	↓ Newer messages
+chat.unread	Ungelesen	Unread
+chat.input	Nachricht …	Message …
+chat.input_channel	Nachricht an alle im Kanal …	Message to everyone in the channel …
+chat.clear	Verlauf löschen	Clear history
+chat.sub.details	{1} · Details	{1} · Details
+chat.sub.gone	nicht mehr in den Kontakten	no longer in contacts
+chat.sub.room_in	Raum · angemeldet · Details	Room · logged in · Details
+chat.sub.room_out	Raum · erst anmelden (Details)	Room · log in first (Details)
+chat.sub.removed	Verlauf entfernter Kanäle	History of removed channels
+chat.sub.public	alle in Reichweite · Einstellungen	everyone in range · Settings
+chat.sub.channel	Kanal · Einstellungen	Channel · Settings
+home.noradio	Kein Funk: Das LoRa-Modul antwortet nicht.	No radio: the LoRa module does not respond.
+home.me	Ich: {1} ({2}) · {3}	Me: {1} ({2}) · {3}
+home.unread	Nur ungelesene ({1})	Unread only ({1})
+home.nomsg	Noch keine Nachrichten	No messages yet
+home.contacts	Kontakte ({1})\nNeuer Chat, Details, Favoriten	Contacts ({1})\nNew chat, details, favourites
+home.map	Positionen\nKontakte nach Entfernung und Richtung	Positions\nContacts by distance and direction
+home.add_channel	Kanal hinzufügen	Add channel
+home.search	Nachrichten durchsuchen	Search messages
+contacts.count.one	{1} Kontakt	{1} contact
+contacts.count.other	{1} Kontakte	{1} contacts
+msg.delivered	zugestellt	delivered
+msg.failed	nicht zugestellt	not delivered
+msg.attempt	Versuch {1} von {2}	attempt {1} of {2}
+msg.sent	gesendet	sent
+msg.repeated	{1}× wiederholt	repeated {1}×
+msg.direct	direkt	direct
+msg.own	Eigene Nachricht	Own message
+msg.title	Nachricht	Message
+msg.recv_direct	direkt empfangen	received directly
+msg.received	Empfangen: {1} (Uhr des Absenders)\n{2} · SNR {3} dB	Received: {1} (sender's clock)\n{2} · SNR {3} dB
+msg.delivered_at	Gesendet: {1}\nZugestellt beim {2}. Versuch.	Sent: {1}\nDelivered on attempt {2}.
+msg.failed_after	Gesendet: {1}\nNicht zugestellt nach {2} Versuchen (der letzte als Flut).	Sent: {1}\nNot delivered after {2} attempts (the last one as flood).
+msg.waiting	Gesendet: {1}\nWartet auf Bestätigung (Versuch {2} von {3}).	Sent: {1}\nWaiting for confirmation (attempt {2} of {3}).
+msg.heard_repeated	Gesendet: {1}\n{2}-mal von Repeatern weitergegeben gehört	Sent: {1}\nHeard {2}× from repeaters
+msg.heard_none	Gesendet: {1}\nNoch von keinem Repeater gehört. Erneut senden erreicht vielleicht mehr.	Sent: {1}\nNot heard from any repeater yet. Sending again may reach more.
+msg.reply	Antworten	Reply
+msg.reply_mention	Antworten mit @Erwähnung	Reply with @mention
+msg.resend	Erneut senden	Send again
+msg.block	{1} blockieren	Block {1}
+msg.delete	Löschen	Delete
+contacts.title	Kontakte ({1})	Contacts ({1})
+contacts.filter	Zeigen: {1}\nTippen wechselt den Filter	Show: {1}\nTap to change the filter
+contacts.sort_name	Sortiert nach Name	Sorted by name
+contacts.sort_heard	Sortiert: zuletzt gehört	Sorted: last heard
+contacts.add	Kontakt hinzufügen\nPer Schlüssel oder Link	Add contact\nBy key or link
+contacts.search	Name suchen …	Search name …
+contacts.row	{1}\n{2} · {3} · {4}	{1}\n{2} · {3} · {4}
+contacts.row_fav	{1}\nFavorit · {2} · {3} · {4}	{1}\nFavourite · {2} · {3} · {4}
+contacts.never	nie gehört	never heard
+contacts.more	{1} weitere – Suche oder Filter grenzen ein.	{1} more – use search or filter to narrow down.
+contacts.no_match	Kein Kontakt passt.	No contact matches.
+contacts.none	Noch keine Kontakte. Andere MeshCore-Geräte erscheinen, sobald sie sich bekannt machen.	No contacts yet. Other MeshCore devices appear as soon as they send an advert.
+import.nocard	Keine Speicherkarte.	No storage card.
+import.nofile	Kein clipboard.txt im Ordner data/os.mosscode.meshcore der Karte.	No clipboard.txt in the data/os.mosscode.meshcore folder on the card.
+import.loaded	Von der Karte geladen – Kontakte: {1}, Kanäle: {2}{3}	Loaded from the card – contacts: {1}, channels: {2}{3}
+import.loaded_failed	. Einige Links waren ungültig oder es war kein Platz.	. Some links were invalid or there was no room.
+share.hint	Mit der MeshCore-App scannen, oder den Link weitergeben:	Scan with the MeshCore app, or pass on the link:
+share.copy	Auf die Karte kopieren\nAls clipboard.txt im Ordner der App	Copy to the card\nAs clipboard.txt in the app folder
+probe.ping	Ping	Ping
+probe.trace	Trace	Trace
+probe.noanswer_ping	Keine Antwort. Der Kontakt ist nicht in Reichweite oder antwortet nicht auf Pings.	No answer. The contact is out of range or does not answer pings.
+probe.noanswer_trace	Keine Antwort: Ein Repeater auf dem Weg hat nicht weitergegeben.	No answer: a repeater on the path did not forward.
+probe.rtt	Antwort nach {1} s	Reply after {1} s
+probe.direct	Direkt in Reichweite (Weg übernommen)	Directly in range (path adopted)
+probe.hops	{1} hin, {2} zurück (Weg übernommen)	{1} out, {2} back (path adopted)
+probe.battery	Akku {1} V	Battery {1} V
+probe.hop	→ {1} hörte mit {2} dB	→ {1} heard at {2} dB
+probe.back	← hier mit {1} dB	← here at {1} dB
+contact.gone	Kontakt nicht mehr da.	Contact is gone.
+contact.path.unknown	unbekannt (Nachrichten gehen als Flut)	unknown (messages go by flood)
+contact.path.direct	direkt (Nachbar)	direct (neighbour)
+contact.path.via	{1} über {2}	{1} via {2}
+contact.nopos	keine	none
+contact.never	nie	never
+contact.info	Typ: {1}\nZuletzt gehört: {2}\nWeg: {3}\nPosition: {4}	Type: {1}\nLast heard: {2}\nPath: {3}\nPosition: {4}
+contact.key	Schlüssel	Key
+contact.favourite	Favorit	Favourite
+contact.mute	Stumm (keine Mitteilungen)	Mute (no notifications)
+contact.share_title	Kontakt teilen	Share contact
+contact.ping	Ping\nSucht den Weg und fragt den Akku ab	Ping\nFinds the path and asks for the battery
+contact.trace	Trace\nSignal an jedem Sprung, hin und zurück	Trace\nSignal at every hop, out and back
+contact.manage	Verwaltung\nAnmelden, Status, Telemetrie, Konsole	Manage\nLogin, status, telemetry, console
+contact.telemetry	Telemetrie\nAkku, Position und Sensoren abfragen	Telemetry\nRequest battery, position and sensors
+contact.path_input	Weg von Hand: z. B. A1 7F oder direkt	Path by hand: e.g. A1 7F or direct
+contact.posts	Beiträge im Raum	Posts in the room
+contact.write	Nachricht schreiben	Write message
+contact.reset_path	Weg zurücksetzen\nDie nächste Nachricht sucht einen neuen	Reset path\nThe next message looks for a new one
+contact.share	Als Link teilen	Share as link
+contact.forget	Kontakt vergessen	Forget contact
+channel.info_public	Der öffentliche Kanal erreicht jedes MeshCore-Gerät in Reichweite.	The public channel reaches every MeshCore device in range.
+channel.info_open	Offener Kanal: Jedes MeshCore-Gerät findet ihn unter diesem Namen.	Open channel: every MeshCore device finds it under this name.
+channel.info_private	Privater Kanal. Schlüssel zum Weitergeben:	Private channel. Key to pass on:
+channel.rename	Umbenennen …	Rename …
+channel.share_title	Kanal teilen	Share channel
+channel.share	Kanal teilen\nAls QR-Code und Link	Share channel\nAs QR code and link
+channel.notify	Mitteilungen	Notifications
+channel.notify_opts	Alle|Nur @|Keine	All|@ only|None
+channel.keep	Aufbewahren	Keep
+channel.keep_opts	immer|1 Tag|7 Tage|30 Tage	always|1 day|7 days|30 days
+channel.heard_from	Gehört von: {1}	Heard from: {1}
+channel.heard_none	Noch niemand gehört.	Nobody heard yet.
+channel.blocked	Blockiert (in allen Kanälen, tippen gibt frei):	Blocked (in all channels, tap to unblock):
+channel.remove	Kanal entfernen	Remove channel
+settings.title	Einstellungen	Settings
+settings.name	Name: {1}	Name: {1}
+settings.rename	Eigenen Namen ändern …	Change own name …
+settings.notify_new	Mitteilung bei neuen Kontakten	Notify about new contacts
+settings.position	Position	Position
+settings.pos_own	Eigene Position: {1}, {2}	Own position: {1}, {2}
+settings.pos_none	Eigene Position: keine (ohne GPS von Hand eintragen)	Own position: none (enter it by hand without GPS)
+settings.pos_input	Breite, Länge – z. B. 52.52, 13.405	Latitude, longitude – e.g. 52.52, 13.405
+settings.share_pos	Position mitsenden\nAndere sehen sie beim Bekanntmachen	Share position\nOthers see it in your advert
+settings.advert.auto	Automatisch bekannt machen	Automatic advert
+settings.advert.hours	nie|1 h|6 h|12 h|24 h	never|1 h|6 h|12 h|24 h
+settings.scope.title	Bereich (Region)	Scope (region)
+settings.scope.set	Floods tragen den Bereich {1}: Repeater mit Regionen geben sie nur weiter, wenn sie ihn kennen.	Floods carry the scope {1}: repeaters with regions only forward them if they know it.
+settings.scope.none	Kein Bereich: Floods gehen an alle Repeater, die Floods ohne Bereich weitergeben.	No scope: floods go to all repeaters that forward floods without a scope.
+settings.scope.input	Bereich, z. B. de-by	Scope, e.g. de-by
+settings.scope.clear	Bereich entfernen	Remove scope
+settings.advert.all	Bekannt machen\nIm ganzen Netz	Advert\nTo the whole network
+settings.advert.local	Bekannt machen\nNur bei direkten Nachbarn	Zero-hop advert\nTo direct neighbours only
+settings.quick	Schnellnachrichten bearbeiten	Edit quick messages
+settings.export	Exportieren\nIdentität und Einstellungen auf die Karte	Export\nIdentity and settings to the card
+settings.import	Importieren\nAus {1} im Ordner der App	Import\nFrom {1} in the app folder
+settings.share	Mein Kontakt teilen\nAls QR-Code und Link	Share my contact\nAs QR code and link
+settings.share_title	Mein Kontakt	My contact
+settings.radio_hint	Funkfrequenz und Sendeleistung stehen in den System-Einstellungen.	Radio frequency and transmit power are in the system settings.
+quick.title	Schnellnachrichten	Quick messages
+quick.hint	Sie stehen im Chat über dem Eingabefeld. Tippen entfernt eine.	They appear in the chat above the input field. Tap to remove one.
+quick.new	Neue Schnellnachricht …	New quick message …
+search.title	Suchen	Search
+search.input	Text in allen Chats …	Text in all chats …
+search.none	Nichts gefunden.	Nothing found.
+add.title	Kanal hinzufügen	Add channel
+add.input	#name, Name oder „Name Schlüssel“	#name, name or “name key”
+add.public	#name: offener Kanal, den jedes MeshCore-Gerät unter dem Namen findet.	#name: open channel that every MeshCore device finds under that name.
+add.join	Name Schlüssel: einem privaten Kanal beitreten (Schlüssel als Base64).	Name key: join a private channel (key as Base64).
+add.create	Nur ein Name: neuer privater Kanal; den Schlüssel zeigen die Kanal-Einstellungen.	Name only: new private channel; its key is shown in the channel settings.
+add.load	Von der Karte laden\nLinks aus clipboard.txt	Load from the card\nLinks from clipboard.txt
+newcontact.title	Kontakt hinzufügen	Add contact
+newcontact.name	Name	Name
+newcontact.key	Öffentlicher Schlüssel (64 Hex-Zeichen)	Public key (64 hex characters)
+newcontact.types	Chat|Repeater|Raum|Sensor	Chat|Repeater|Room|Sensor
+newcontact.hint	Erst den Namen, dann den Schlüssel eingeben: Mit dem Schlüssel wird der Kontakt angelegt.	Enter the name first, then the key: the contact is created with the key.
+newcontact.load	Von der Karte laden\nLinks meshcore://… aus clipboard.txt im Ordner data/os.mosscode.meshcore	Load from the card\nLinks meshcore://… from clipboard.txt in the data/os.mosscode.meshcore folder
+lpp.digital_in	Digitaleingang	Digital input
+lpp.digital_out	Digitalausgang	Digital output
+lpp.analog_in	Analogeingang	Analog input
+lpp.analog_out	Analogausgang	Analog output
+lpp.value	Messwert	Value
+lpp.brightness	Helligkeit	Brightness
+lpp.presence	Anwesenheit	Presence
+lpp.temperature	Temperatur	Temperature
+lpp.humidity	Luftfeuchte	Humidity
+lpp.acceleration	Beschleunigung	Acceleration
+lpp.pressure	Luftdruck	Pressure
+lpp.voltage	Spannung	Voltage
+lpp.current	Strom	Current
+lpp.frequency	Frequenz	Frequency
+lpp.percentage	Anteil	Percentage
+lpp.altitude	Höhe	Altitude
+lpp.concentration	Konzentration	Concentration
+lpp.power	Leistung	Power
+lpp.distance	Entfernung	Distance
+lpp.energy	Energie	Energy
+lpp.direction	Richtung	Direction
+lpp.time	Zeit	Time
+lpp.gyro	Drehrate	Rotation rate
+lpp.colour	Farbe	Colour
+lpp.position	Position	Position
+lpp.switch	Schalter	Switch
+lpp.unknown	Typ {1}: {2}	Type {1}: {2}
+lpp.position_line	Position: {1}, {2}	Position: {1}, {2}
+lpp.height	Höhe {1} m	Altitude {1} m
+lpp.on	an	on
+lpp.off	aus	off
+lpp.colour_line	Farbe: R {1}, G {2}, B {3}	Colour: R {1}, G {2}, B {3}
+lpp.channel	(Kanal {1})	(channel {1})
+duration.days	{1} T {2} h	{1} d {2} h
+duration.hours	{1} h {2} min	{1} h {2} min
+duration.minutes	{1} min	{1} min
+status.l1	Akku {1} V · läuft seit {2}	Battery {1} V · up for {2}
+status.l2	Empfangen {1} (Flut {2}, direkt {3})	Received {1} (flood {2}, direct {3})
+status.l3	Gesendet {1} (Flut {2}, direkt {3}) · Sendezeit {4}	Sent {1} (flood {2}, direct {3}) · Airtime {4}
+status.l4	Rauschen {1} dBm · zuletzt RSSI {2} dBm, SNR {3} dB	Noise {1} dBm · last RSSI {2} dBm, SNR {3} dB
+status.l5	Warteschlange {1} · doppelt {2} Flut, {3} direkt	Queue {1} · duplicates {2} flood, {3} direct
+status.posts	Beiträge: {1} gespeichert, {2} zugestellt	Posts: {1} stored, {2} delivered
+status.rx	Empfangszeit {1} · Empfangsfehler {2}	Receive time {1} · receive errors {2}
+remote.login	Anmelden	Login
+remote.status	Status	Status
+remote.telemetry	Telemetrie	Telemetry
+remote.regions	Regionen	Regions
+remote.denied	Abgelehnt.	Denied.
+remote.noanswer_login	Keine Antwort: falsches Passwort, oder der Knoten ist nicht erreichbar.	No answer: wrong password, or the node is not reachable.
+remote.noanswer	Keine Antwort. Der Knoten ist nicht erreichbar oder gibt das nicht heraus.	No answer. The node is not reachable or does not give this out.
+remote.logged	Angemeldet als {1}.	Logged in as {1}.
+remote.logged_room	Angemeldet als {1}.\nNeue Beiträge kommen im Chat des Raums an.	Logged in as {1}.\nNew posts arrive in the room's chat.
+remote.telemetry_none	Keine Werte: Er gibt nichts heraus, oder nur angemeldeten Kontakten.	No values: it gives nothing out, or only to logged-in contacts.
+remote.regions_all	Keine Regionen: gibt alle Floods weiter.	No regions: forwards all floods.
+remote.regions_none	Gibt keine Floods weiter.	Forwards no floods.
+remote.regions_list	Gibt Floods dieser Regionen weiter. Antippen nimmt sie als eigenen Bereich:	Forwards floods of these regions. Tap to take one as your own scope:
+remote.unscoped_yes	Floods ohne Bereich gibt er auch weiter.	It also forwards floods without a scope.
+remote.unscoped_no	Floods ohne Bereich nicht.	Not floods without a scope.
+remote.session	Angemeldet als {1}	Logged in as {1}
+remote.session_since	Angemeldet als {1} seit {2}	Logged in as {1} since {2}
+remote.out_room	Nicht angemeldet. Ein Raum schickt seine Beiträge, Status und Telemetrie erst nach dem Anmelden.	Not logged in. A room sends its posts, status and telemetry only after login.
+remote.out_server	Nicht angemeldet. Status und Telemetrie gibt es nach dem Anmelden (auch als Gast), die Konsole nur für Admins.	Not logged in. Status and telemetry are available after login (also as guest), the console only for admins.
+remote.password	Passwort …	Password …
+remote.guest	Als Gast anmelden\nOhne Passwort, oder wenn er mich kennt	Log in as guest\nWithout a password, or if it knows me
+remote.req_status	Status abfragen\nAkku, Laufzeit, Pakete, Signal	Request status\nBattery, uptime, packets, signal
+remote.req_telemetry	Telemetrie abfragen\nAkku, Position, Sensoren	Request telemetry\nBattery, position, sensors
+remote.req_regions	Regionen abfragen\nFür welche Bereiche er Floods weitergibt	Request regions\nWhich scopes it forwards floods for
+remote.console	Konsole\nBefehle an den Knoten	Console\nCommands to the node
+remote.logout	Abmelden	Log out
+console.title	Konsole: {1}	Console: {1}
+console.none	Noch keine Befehle. Er antwortet nur Admins.	No commands yet. It only answers admins.
+console.input	Befehl …	Command …
+dir.n	N	N
+dir.ne	NO	NE
+dir.e	O	E
+dir.se	SO	SE
+dir.s	S	S
+dir.sw	SW	SW
+dir.w	W	W
+dir.nw	NW	NW
+map.title	Positionen	Positions
+map.from	Von meiner Position {1}, {2} aus, die nächsten zuerst.	From my position {1}, {2}, nearest first.
+map.noown	Ohne eigene Position fehlen Entfernung und Richtung. Sie steht in den Einstellungen.	Without an own position distance and direction are missing. It is set in the settings.
+map.none	Noch hat kein Kontakt eine Position gesendet.	No contact has sent a position yet.
+map.more_far	{1} weitere, weiter weg.	{1} more, further away.
+map.more	{1} weitere.	{1} more.
+map.without	{1} ohne Position.	{1} without position.
+hint.unknown_contact	Kontakt unbekannt: Er muss sich erst wieder bekannt machen.	Contact unknown: it has to send an advert again first.
+hint.send_failed	Senden ging nicht.	Sending failed.
+hint.contact_added	Kontakt hinzugefügt.	Contact added.
+hint.channels_full	Alle Kanäle belegt: erst einen entfernen.	All channels in use: remove one first.
+hint.contacts_full	Kontaktliste voll: erst einen Kontakt vergessen.	Contact list full: forget a contact first.
+hint.link_invalid	Link ungültig.	Link invalid.
+hint.channel_invalid	Name oder Schlüssel ungültig (Schlüssel: Base64, 16 oder 32 Bytes).	Name or key invalid (key: Base64, 16 or 32 bytes).
+hint.channel_failed	Kanal ließ sich nicht anlegen.	Could not create the channel.
+hint.renamed	Umbenannt.	Renamed.
+hint.name_invalid	Name ungültig (bis 31 Bytes).	Name invalid (up to 31 bytes).
+hint.name_changed	Name geändert und bekannt gemacht.	Name changed and advertised.
+hint.path_set	Weg gesetzt.	Path set.
+hint.path_invalid	Weg ungültig: ein Byte je Sprung in Hex wie A1 7F, oder „direkt“.	Path invalid: one byte per hop in hex like A1 7F, or “direct”.
+hint.pos_invalid	Position ungültig: Breite, Länge in Grad mit Punkt, z. B. 52.52, 13.405.	Position invalid: latitude, longitude in degrees with a decimal point, e.g. 52.52, 13.405.
+hint.pos_saved	Position gespeichert.	Position saved.
+hint.pos_removed	Position entfernt.	Position removed.
+hint.password_long	Passwort zu lang: MeshCore nimmt bis 15 Zeichen.	Password too long: MeshCore takes up to 15 characters.
+hint.name_first	Erst den Namen eingeben.	Enter the name first.
+hint.key_invalid	Schlüssel ungültig: 64 Hex-Zeichen (32 Bytes).	Key invalid: 64 hex characters (32 bytes).
+hint.key_own	Das ist kein fremder Schlüssel.	That is not a key of another node.
+hint.scope_invalid	Bereich ungültig: Buchstaben, Ziffern, - _ . (bis 31 Zeichen).	Scope invalid: letters, digits, - _ . (up to 31 characters).
+hint.scope_set	Bereich {1} gesetzt.	Scope {1} set.
+hint.scope_cleared	Bereich entfernt: Floods gehen ohne Bereich.	Scope removed: floods go without a scope.
+hint.regions_path	Regionen brauchen einen bekannten Weg: erst Ping oder eine Nachricht.	Regions need a known path: send a ping or a message first.
+hint.resent	Erneut gesendet.	Sent again.
+hint.blocked	Blockiert: Nachrichten dieses Namens kommen nicht mehr an.	Blocked: messages from this name no longer arrive.
+hint.block_full	Zu viele Blockierte: erst jemanden freigeben.	Too many blocked: unblock someone first.
+hint.block_failed	Blockieren ging nicht.	Blocking failed.
+hint.path_reset	Weg vergessen: Die nächste Nachricht sucht einen neuen.	Path forgotten: the next message looks for a new one.
+hint.failed	Ging nicht.	Failed.
+hint.forgotten	Kontakt vergessen. Er erscheint wieder, wenn er sich bekannt macht.	Contact forgotten. It reappears when it sends an advert.
+hint.forget_failed	Vergessen ging nicht.	Forgetting failed.
+hint.cleared	Verlauf gelöscht.	History cleared.
+hint.channel_removed	Kanal entfernt.	Channel removed.
+hint.remove_failed	Entfernen ging nicht.	Removing failed.
+hint.trace_path	Trace braucht einen bekannten Weg über Repeater.	Trace needs a known path via repeaters.
+hint.logged_out	Abgemeldet.	Logged out.
+confirm.remove	Entfernen? Nochmal tippen	Remove? Tap again
+confirm.block	Wirklich blockieren? Nochmal tippen	Really block? Tap again
+confirm.delete	Wirklich löschen? Nochmal tippen	Really delete? Tap again
+confirm.forget	Wirklich vergessen? Nochmal tippen	Really forget? Tap again
+confirm.clear	Ganzen Verlauf löschen? Nochmal tippen	Clear the whole history? Tap again
+confirm.remove_channel	Wirklich entfernen? Nochmal tippen	Really remove? Tap again
+advert.done	Bekannt gemacht	Advert sent
+advert.failed	Senden ging nicht	Sending failed
+copy.done	Kopiert\nclipboard.txt im Ordner data/os.mosscode.meshcore	Copied\nclipboard.txt in the data/os.mosscode.meshcore folder
+copy.failed	Kopieren ging nicht\nIst eine Karte eingelegt?	Copying failed\nIs a card inserted?
+export.confirm	Enthält den privaten Schlüssel!\nNochmal tippen zum Exportieren	Contains the private key!\nTap again to export
+export.done	Exportiert\n{1} – sicher aufbewahren	Exported\n{1} – keep it safe
+export.nocard	Export ging nicht\nIst eine Karte eingelegt?	Export failed\nIs a card inserted?
+export.failed	Export ging nicht	Export failed
+import.confirm	Übernimmt Identität und Einstellungen\nNochmal tippen zum Importieren	Takes over identity and settings\nTap again to import
+import.done	Importiert: {1} Kontakte, {2} Kanäle{3}.	Imported: {1} contacts, {2} channels{3}.
+import.done_identity	Importiert (mit Identität): {1} Kontakte, {2} Kanäle{3}.	Imported (with identity): {1} contacts, {2} channels{3}.
+import.skipped	, einige ohne Platz	, some without room
+import.invalid	Datei ungültig: keine Mosscode-Sicherung und kein privater Schlüssel.	File invalid: not a Mosscode backup and not a private key.
+import.unsupported	Keine Karte, oder die Datei stammt aus einer neueren Version.	No card, or the file comes from a newer version.
+import.nofile_export	Keine {1} im Ordner data/os.mosscode.meshcore der Karte.	No {1} in the data/os.mosscode.meshcore folder on the card.
