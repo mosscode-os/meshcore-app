@@ -58,7 +58,7 @@ enum {
 
 typedef enum {
     S_HOME, S_CHAT, S_MESSAGE, S_CONTACTS, S_CONTACT, S_CHANNEL, S_SETTINGS, S_QUICK, S_SEARCH, S_ADD,
-    S_NEW_CONTACT, S_REMOTE, S_CONSOLE, S_MAP,
+    S_NEW_CONTACT, S_REMOTE, S_CONSOLE, S_MAP, S_REGIONS,
 } screen_t;
 
 typedef enum {
@@ -70,6 +70,7 @@ typedef enum {
     A_NEW_CONTACT, A_NEW_TYPE, A_CLIPBOARD, A_COPY, A_PING, A_TRACE, A_SHARE_POS, A_AUTO_ADVERT,
     A_REMOTE, A_LOGIN_GUEST, A_LOGOUT, A_STATUS, A_TELEMETRY, A_REGIONS, A_CONSOLE, A_REGION_PICK, A_CLI_PICK,
     A_MAP, A_SCOPE_CLEAR, A_EXPORT, A_IMPORT,
+    A_CHAN_SCOPE, A_ACCESS, A_NEIGHBOURS, A_REGIONS_EDIT, A_REGION_REMOVE, A_REGIONS_SAVE,
 } action_t;
 
 typedef enum { F_ALL, F_FAVOURITES, F_CHAT, F_REPEATER, F_ROOM, F_SENSOR, F_COUNT_ } filter_t;
@@ -112,6 +113,9 @@ typedef struct {
     int older;                   /* pages back from the newest */
     uint32_t msg_seq;            /* message of the details screen */
     char reply[48];              /* prefilled text of the compose input */
+    char compose[MC_UI_TEXTAREA_BUF];   /* text of the compose area */
+    char compose_old[MC_UI_TEXTAREA_BUF]; /* its saved draft */
+    bool chan_scope_own;         /* channel settings: "own scope" chosen, name still to type */
 
     /* lists */
     bool unread_only;
@@ -453,12 +457,13 @@ static void draft_save(page_t *p)
     if (p->screen != S_CHAT || !p->input) {
         return;
     }
-    char k[16], t[MC_UI_INPUT_BUF] = "", old[MC_UI_INPUT_BUF];
+    char k[16];
     draft_key(p, k);
-    mc_gate_ui_get_text(p->app, p->input, t, sizeof(t));
-    draft_load(p, old, sizeof(old));
-    if (strcmp(t, old) != 0) { /* the store is flash: write only changes */
-        mc_gate_kv_set(p->app, k, t, strlen(t) + 1);
+    p->compose[0] = '\0';
+    mc_gate_ui_get_text(p->app, p->input, p->compose, sizeof(p->compose));
+    draft_load(p, p->compose_old, sizeof(p->compose_old));
+    if (strcmp(p->compose, p->compose_old) != 0) { /* the store is flash: write only changes */
+        mc_gate_kv_set(p->app, k, p->compose, strlen(p->compose) + 1);
     }
 }
 
@@ -815,15 +820,14 @@ static void show_chat(page_t *p)
             }
             on_tap(p, add(p, MC_UI_ROOT, MC_UI_CHIPS, chips), A_QUICK_PICK, -1);
         }
-        input(p, MC_UI_ROOT, direct ? T(CHAT_INPUT) : T(CHAT_INPUT_CHANNEL));
-        char draft[MC_UI_INPUT_BUF];
+        p->input = add(p, MC_UI_ROOT, MC_UI_TEXTAREA, direct ? T(CHAT_INPUT) : T(CHAT_INPUT_CHANNEL));
         if (p->reply[0]) {
             mc_gate_ui_set_text(p->app, p->input, p->reply);
             p->reply[0] = '\0';
         } else {
-            draft_load(p, draft, sizeof(draft));
-            if (draft[0]) {
-                mc_gate_ui_set_text(p->app, p->input, draft);
+            draft_load(p, p->compose, sizeof(p->compose));
+            if (p->compose[0]) {
+                mc_gate_ui_set_text(p->app, p->input, p->compose);
             }
         }
     }
@@ -1518,6 +1522,20 @@ static void show_channel(page_t *p)
         }
     }
     on_tap(p, c, A_KEEP, 0);
+    add(p, card, MC_UI_TEXT, T(CHANNEL_SCOPE));
+    c = add(p, card, MC_UI_CHOICE, T(CHANNEL_SCOPE_OPTS));
+    int how = !prefs.scope[0] && !p->chan_scope_own ? 0 : strcmp(prefs.scope, "*") == 0 ? 1 : 2;
+    mc_gate_ui_set_value(p->app, c, how);
+    on_tap(p, c, A_CHAN_SCOPE, 0);
+    if (how == 2) {
+        if (prefs.scope[0]) {
+            mc_text_fmt(p->text, sizeof(p->text), T(CHANNEL_SCOPE_OWN), prefs.scope);
+            add(p, card, MC_UI_TEXT, p->text);
+        }
+        p->input3 = add(p, card, MC_UI_INPUT, T(SETTINGS_SCOPE_INPUT));
+    } else {
+        add(p, card, MC_UI_TEXT, how == 1 ? T(CHANNEL_SCOPE_NONE) : T(CHANNEL_SCOPE_NODE));
+    }
 
     /* participants: senders seen in this channel */
     char names[8][32];
@@ -1851,6 +1869,19 @@ static bool region_at(const char *list, int n, char *out, size_t size)
     return false;
 }
 
+/* A contact's name by its key, else the key in hex. */
+static void peer_name(page_t *p, const uint8_t key[MC_GATE_MESH_KEY_LEN], char *out, size_t size)
+{
+    mc_gate_mesh_contact_info_t ci;
+    if (mc_gate_mesh_contact_info(p->app, key, &ci) == MC_OK && ci.name[0]) {
+        snprintf(out, size, "%s", ci.name);
+        return;
+    }
+    char h[KEY_HEX];
+    hex(h, key, MC_GATE_MESH_KEY_LEN);
+    snprintf(out, size, "%s", h);
+}
+
 static void remote_card(page_t *p, uint8_t type)
 {
     p->remote_seen = remote_state(p);
@@ -1859,9 +1890,11 @@ static void remote_card(page_t *p, uint8_t type)
         memcmp(r->key, p->contact_key, MC_GATE_MESH_KEY_LEN) != 0) {
         return;
     }
-    static const unsigned TITLES[] = {0, T_REMOTE_LOGIN, T_REMOTE_STATUS, T_REMOTE_TELEMETRY, T_REMOTE_REGIONS};
+    static const unsigned TITLES[] = {0, T_REMOTE_LOGIN, T_REMOTE_STATUS, T_REMOTE_TELEMETRY, T_REMOTE_REGIONS,
+                                      T_REMOTE_ACCESS, T_REMOTE_NEIGHBOURS};
     mc_ui_id_t card = add(p, MC_UI_ROOT, MC_UI_CARD, NULL);
-    add(p, card, MC_UI_DIVIDER, r->kind > 0 && r->kind < 5 ? text(TITLES[r->kind]) : "");
+    add(p, card, MC_UI_DIVIDER,
+        r->kind > 0 && r->kind < sizeof(TITLES) / sizeof(TITLES[0]) ? text(TITLES[r->kind]) : "");
     switch (r->state) {
     case MC_GATE_MESH_REMOTE_WAITING:
         add(p, card, MC_UI_TEXT, T(WAITING));
@@ -1912,6 +1945,36 @@ static void remote_card(page_t *p, uint8_t type)
         add(p, card, MC_UI_TEXT, wildcard ? T(REMOTE_UNSCOPED_YES) : T(REMOTE_UNSCOPED_NO));
         break;
     }
+    case MC_GATE_MESH_REMOTE_ACCESS:
+        if (!r->n_peers) {
+            add(p, card, MC_UI_TEXT, T(REMOTE_ACCESS_EMPTY));
+        }
+        for (unsigned i = 0; i < r->n_peers && i < MC_GATE_MESH_PEERS_MAX; i++) {
+            char who[40];
+            peer_name(p, r->peers[i].key, who, sizeof(who));
+            mc_text_fmt(p->text, sizeof(p->text), T(REMOTE_ACCESS_LINE), who,
+                        text(ROLE_NAMES[r->peers[i].permissions & 3]));
+            add(p, card, MC_UI_TEXT, p->text);
+        }
+        break;
+    case MC_GATE_MESH_REMOTE_NEIGHBOURS:
+        if (!r->n_peers) {
+            add(p, card, MC_UI_TEXT, T(REMOTE_NEIGHBOURS_NONE));
+            break;
+        }
+        if (r->total > r->n_peers) {
+            mc_text_fmt(p->text, sizeof(p->text), T(REMOTE_NEIGHBOURS_SOME), NUM(r->n_peers), NUM(r->total));
+            add(p, card, MC_UI_TEXT, p->text);
+        }
+        for (unsigned i = 0; i < r->n_peers && i < MC_GATE_MESH_PEERS_MAX; i++) {
+            char who[40], snr[12], ago[24];
+            peer_name(p, r->peers[i].key, who, sizeof(who));
+            snr_text(snr, sizeof(snr), r->peers[i].snr_x4);
+            duration(ago, sizeof(ago), r->peers[i].heard_secs);
+            mc_text_fmt(p->text, sizeof(p->text), T(REMOTE_NEIGHBOUR_LINE), who, snr, ago);
+            add(p, card, MC_UI_TEXT, p->text);
+        }
+        break;
     default:
         break;
     }
@@ -1957,7 +2020,14 @@ static void show_remote(page_t *p)
     if (type == 2) {
         icon_item(p, list, T(REMOTE_REQ_REGIONS), MC_ICON_TOWER, A_REGIONS, 0);
     }
+    if (in && type == 2) {
+        icon_item(p, list, T(REMOTE_REQ_NEIGHBOURS), MC_ICON_TOWER, A_NEIGHBOURS, 0);
+    }
     if (in && ss.admin) {
+        icon_item(p, list, T(REMOTE_REQ_ACCESS), MC_ICON_USER, A_ACCESS, 0);
+        if (type == 2) {
+            icon_item(p, list, T(REMOTE_REGIONS_EDIT), MC_ICON_SLIDERS, A_REGIONS_EDIT, 0);
+        }
         icon_item(p, list, T(REMOTE_CONSOLE), MC_ICON_EDIT, A_CONSOLE, 0);
     }
     if (in) {
@@ -1965,6 +2035,41 @@ static void show_remote(page_t *p)
     }
     remote_card(p, type);
     mc_ui_id_t menu = add(p, MC_UI_ROOT, MC_UI_LIST, NULL);
+    item(p, menu, T(NAV_BACK), A_BACK, 0);
+}
+
+/* Regions of a repeater, changed by console commands (admins). The list is
+ * the last regions answer; replies land in the console. */
+static void show_regions(page_t *p)
+{
+    char name[32] = "";
+    if (mc_gate_mesh_contact_info(p->app, p->contact_key, &p->info) == MC_OK) {
+        snprintf(name, sizeof(name), "%s", p->info.name);
+    }
+    mc_text_fmt(p->text, sizeof(p->text), T(REGIONS_TITLE), name);
+    add(p, MC_UI_ROOT, MC_UI_HEADING, p->text);
+    hint(p);
+    add(p, MC_UI_ROOT, MC_UI_TEXT, T(REGIONS_HINT));
+    p->remote_seen = remote_state(p);
+    mc_gate_mesh_remote_t *r = &p->remote;
+    bool known = mc_gate_mesh_remote(p->app, r) == MC_OK && r->kind == MC_GATE_MESH_REMOTE_REGIONS &&
+                 r->state == MC_GATE_MESH_REMOTE_DONE && memcmp(r->key, p->contact_key, MC_GATE_MESH_KEY_LEN) == 0;
+    mc_ui_id_t list = add(p, MC_UI_ROOT, MC_UI_LIST, NULL);
+    char region[32];
+    int n = 0;
+    for (int i = 0; known && region_at(r->text, i, region, sizeof(region)); i++, n++) {
+        mc_text_fmt(p->text, sizeof(p->text), T(REGIONS_REMOVE), region);
+        icon_item(p, list, p->text, MC_ICON_TRASH, A_REGION_REMOVE, i);
+    }
+    if (!n) {
+        icon_item(p, list, known ? T(REMOTE_REGIONS_ALL) : T(REGIONS_UNKNOWN), MC_ICON_TOWER, A_REGIONS, 0);
+    }
+    mc_ui_id_t card = add(p, MC_UI_ROOT, MC_UI_CARD, NULL);
+    input(p, card, T(REGIONS_ADD));
+    mc_ui_id_t menu = add(p, MC_UI_ROOT, MC_UI_LIST, NULL);
+    icon_item(p, menu, T(REGIONS_SAVE), MC_ICON_DOWNLOAD, A_REGIONS_SAVE, 0);
+    icon_item(p, menu, T(REMOTE_REQ_REGIONS), MC_ICON_TOWER, A_REGIONS, 0);
+    icon_item(p, menu, T(REMOTE_CONSOLE), MC_ICON_EDIT, A_CONSOLE, 0);
     item(p, menu, T(NAV_BACK), A_BACK, 0);
 }
 
@@ -2161,6 +2266,9 @@ static void show_map(page_t *p)
 static void show(page_t *p, screen_t screen)
 {
     draft_save(p);
+    if (screen != S_CHANNEL) {
+        p->chan_scope_own = false;
+    }
     clear(p, screen);
     switch (screen) {
     case S_HOME: show_home(p); break;
@@ -2177,6 +2285,7 @@ static void show(page_t *p, screen_t screen)
     case S_REMOTE: show_remote(p); break;
     case S_CONSOLE: show_console(p); break;
     case S_MAP: show_map(p); break;
+    case S_REGIONS: show_regions(p); break;
     }
     p->seen = log_signature(p);
 }
@@ -2217,6 +2326,7 @@ static void back(page_t *p)
         show(p, S_CONTACT);
         break;
     case S_CONSOLE:
+    case S_REGIONS:
         show(p, S_REMOTE);
         break;
     default:
@@ -2224,8 +2334,27 @@ static void back(page_t *p)
     }
 }
 
+/* Bytes a message may have: in a channel, "<own name>: " goes in front of it. */
+static size_t text_room(page_t *p)
+{
+    size_t room = MC_GATE_MESH_TEXT_MAX;
+    mc_gate_mesh_info_t info;
+    if (!chat_direct(p) && mc_gate_mesh_info(p->app, &info) == MC_OK) {
+        size_t prefix = strnlen(info.name, sizeof(info.name)) + 2;
+        room = prefix < room ? room - prefix : 0;
+    }
+    return room;
+}
+
 static void send_text(page_t *p, const char *text)
 {
+    size_t len = strlen(text), room = text_room(p);
+    if (len > room) { /* the radio would cut it: say so and keep the draft */
+        mc_text_fmt(p->hint_buf, sizeof(p->hint_buf), T(HINT_TOO_LONG), NUM(len), NUM(room));
+        p->hint = p->hint_buf;
+        show(p, S_CHAT);
+        return;
+    }
     char t[MC_GATE_MESH_TEXT_MAX + 1];
     snprintf(t, sizeof(t), "%s", text);
     mc_err_t err = chat_direct(p) ? mc_gate_mesh_send(p->app, p->chat_key, t)
@@ -2288,18 +2417,40 @@ static void add_channel(page_t *p, char *t)
     show(p, S_ADD);
 }
 
+/* "region put NAME" or "region remove NAME" to the repeater; the reply comes in the console. */
+static void region_command(page_t *p, const char *cmd, const char *name)
+{
+    char line[64];
+    const char *n = name[0] == '#' ? name + 1 : name;
+    bool ok = n[0] && strlen(n) < 31;
+    for (const char *c = n; ok && *c; c++) {
+        ok = (*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || (*c >= '0' && *c <= '9') || *c == '-' ||
+             *c == '_' || *c == '.';
+    }
+    if (!ok) {
+        p->hint = T(HINT_SCOPE_INVALID);
+    } else {
+        snprintf(line, sizeof(line), "%s %s", cmd, n);
+        mc_err_t err = mc_gate_mesh_command(p->app, p->contact_key, line);
+        mc_text_fmt(p->hint_buf, sizeof(p->hint_buf), T(REGIONS_SENT), line);
+        p->hint = err == MC_OK ? p->hint_buf : T(HINT_SEND_FAILED);
+    }
+    show(p, S_REGIONS);
+}
+
 static void on_input(page_t *p)
 {
+    if (p->screen == S_CHAT) {
+        if (mc_gate_ui_get_text(p->app, p->input, p->compose, sizeof(p->compose)) == MC_OK && p->compose[0]) {
+            send_text(p, p->compose);
+        }
+        return;
+    }
     char t[MC_UI_INPUT_BUF];
     if (mc_gate_ui_get_text(p->app, p->input, t, sizeof(t)) != MC_OK) {
         return;
     }
     switch (p->screen) {
-    case S_CHAT:
-        if (t[0]) {
-            send_text(p, t);
-        }
-        break;
     case S_CONTACTS:
         copy(p->contact_query, sizeof(p->contact_query), t);
         show(p, S_CONTACTS);
@@ -2311,6 +2462,11 @@ static void on_input(page_t *p)
     case S_ADD:
         if (t[0]) {
             add_channel(p, t);
+        }
+        break;
+    case S_REGIONS:
+        if (t[0]) {
+            region_command(p, "region put", t);
         }
         break;
     case S_CHANNEL:
@@ -2452,7 +2608,25 @@ static void set_scope(page_t *p, const char *name)
 static void on_input3(page_t *p)
 {
     char t[MC_UI_INPUT_BUF];
-    if (mc_gate_ui_get_text(p->app, p->input3, t, sizeof(t)) != MC_OK || !t[0] || p->screen != S_SETTINGS) {
+    if (mc_gate_ui_get_text(p->app, p->input3, t, sizeof(t)) != MC_OK || !t[0]) {
+        return;
+    }
+    if (p->screen == S_CHANNEL) { /* the channel's own scope */
+        mc_gate_mesh_channel_prefs_t prefs = {0};
+        mc_gate_mesh_channel_prefs(p->app, p->chat_channel, &prefs);
+        const char *name = t[0] == '#' ? t + 1 : t;
+        mc_err_t err = MC_ERR_INVALID_ARG;
+        size_t len = strlen(name);
+        if (len < sizeof(prefs.scope) && strcmp(name, "*") != 0) {
+            memcpy(prefs.scope, name, len + 1);
+            err = mc_gate_mesh_channel_set_prefs(p->app, p->chat_channel, &prefs);
+        }
+        p->hint = err == MC_OK ? NULL : T(HINT_SCOPE_INVALID);
+        p->chan_scope_own = err != MC_OK;
+        show(p, S_CHANNEL);
+        return;
+    }
+    if (p->screen != S_SETTINGS) {
         return;
     }
     set_scope(p, t);
@@ -2466,7 +2640,7 @@ static void remote_start(page_t *p, mc_err_t err)
     p->hint = err == MC_OK              ? NULL
               : err == MC_ERR_INVALID_STATE ? T(HINT_REGIONS_PATH)
                                             : T(HINT_SEND_FAILED);
-    show(p, S_REMOTE);
+    show(p, p->screen == S_REGIONS ? S_REGIONS : S_REMOTE);
 }
 
 static void on_click(page_t *p, mc_ui_id_t id, const tap_t *tap, int32_t value)
@@ -2637,6 +2811,17 @@ static void on_click(page_t *p, mc_ui_id_t id, const tap_t *tap, int32_t value)
         mc_gate_mesh_channel_set_prefs(p->app, p->chat_channel, &prefs);
         break; /* the choice already shows it */
     }
+    case A_CHAN_SCOPE: { /* like the node, none, own (the name is typed next) */
+        mc_gate_mesh_channel_prefs_t prefs = {0};
+        mc_gate_mesh_channel_prefs(p->app, p->chat_channel, &prefs);
+        p->chan_scope_own = value == 2;
+        if (value == 0 || value == 1) {
+            snprintf(prefs.scope, sizeof(prefs.scope), "%s", value == 1 ? "*" : "");
+            mc_gate_mesh_channel_set_prefs(p->app, p->chat_channel, &prefs);
+        }
+        show(p, S_CHANNEL);
+        break;
+    }
     case A_UNBLOCK: {
         char name[32];
         if (mc_gate_mesh_blocked(p->app, (uint32_t)tap->arg, name) == MC_OK) {
@@ -2733,6 +2918,29 @@ static void on_click(page_t *p, mc_ui_id_t id, const tap_t *tap, int32_t value)
     case A_CONSOLE:
         show(p, S_CONSOLE);
         break;
+    case A_ACCESS:
+    case A_NEIGHBOURS:
+        remote_start(p, mc_gate_mesh_request(p->app, p->contact_key,
+                                             tap->action == A_ACCESS ? MC_GATE_MESH_REMOTE_ACCESS
+                                                                     : MC_GATE_MESH_REMOTE_NEIGHBOURS));
+        break;
+    case A_REGIONS_EDIT:
+        show(p, S_REGIONS);
+        break;
+    case A_REGION_REMOVE: {
+        char name[32];
+        if (mc_gate_mesh_remote(p->app, &p->remote) == MC_OK &&
+            region_at(p->remote.text, tap->arg, name, sizeof(name))) {
+            region_command(p, "region remove", name);
+        }
+        break;
+    }
+    case A_REGIONS_SAVE:
+        err = mc_gate_mesh_command(p->app, p->contact_key, "region save");
+        mc_text_fmt(p->hint_buf, sizeof(p->hint_buf), T(REGIONS_SENT), "region save");
+        p->hint = err == MC_OK ? p->hint_buf : T(HINT_SEND_FAILED);
+        show(p, S_REGIONS);
+        break;
     case A_REGION_PICK: {
         char name[32];
         if (mc_gate_mesh_remote(p->app, &p->remote) == MC_OK && region_at(p->remote.text, value, name, sizeof(name))) {
@@ -2826,8 +3034,9 @@ mc_err_t app_meshcore_main(mc_app_t *app)
         if (err == MC_ERR_TIMEOUT) {
             /* new, read or delivered messages, new contacts: show them (not while typing a search) */
             if (p->screen != S_ADD && p->screen != S_SEARCH && p->screen != S_NEW_CONTACT &&
-                (log_signature(p) != p->seen || (p->screen == S_CONTACT && probe_state(p) != p->probe_seen) ||
-                 (p->screen == S_REMOTE && remote_state(p) != p->remote_seen))) {
+                ((p->screen != S_REGIONS && log_signature(p) != p->seen) || /* typing a region there */
+                 (p->screen == S_CONTACT && probe_state(p) != p->probe_seen) ||
+                 ((p->screen == S_REMOTE || p->screen == S_REGIONS) && remote_state(p) != p->remote_seen))) {
                 show(p, p->screen);
             }
             continue;

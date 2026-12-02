@@ -155,6 +155,11 @@ channel.notify	Mitteilungen	Notifications
 channel.notify_opts	Alle|Nur @|Keine	All|@ only|None
 channel.keep	Aufbewahren	Keep
 channel.keep_opts	immer|1 Tag|7 Tage|30 Tage	always|1 day|7 days|30 days
+channel.scope	Bereich (Region) für Floods dieses Kanals	Scope (region) for this channel's floods
+channel.scope_opts	wie eingestellt|ohne|eigener	as set|none|own
+channel.scope_node	Wie in den Einstellungen: Der Bereich des Geräts gilt auch hier.	As in the settings: the device's scope applies here too.
+channel.scope_none	Ohne Bereich: Floods dieses Kanals gehen an alle Repeater, die Floods ohne Bereich weitergeben.	No scope: this channel's floods go to all repeaters that forward floods without a scope.
+channel.scope_own	Floods dieses Kanals tragen den Bereich #{1}.	This channel's floods carry the scope #{1}.
 channel.heard_from	Gehört von: {1}	Heard from: {1}
 channel.heard_none	Noch niemand gehört.	Nobody heard yet.
 channel.blocked	Blockiert (in allen Kanälen, tippen gibt frei):	Blocked (in all channels, tap to unblock):
@@ -248,6 +253,8 @@ remote.login	Anmelden	Login
 remote.status	Status	Status
 remote.telemetry	Telemetrie	Telemetry
 remote.regions	Regionen	Regions
+remote.access	Zugriffsliste	Access list
+remote.neighbours	Nachbarn	Neighbours
 remote.denied	Abgelehnt.	Denied.
 remote.noanswer_login	Keine Antwort: falsches Passwort, oder der Knoten ist nicht erreichbar.	No answer: wrong password, or the node is not reachable.
 remote.noanswer	Keine Antwort. Der Knoten ist nicht erreichbar oder gibt das nicht heraus.	No answer. The node is not reachable or does not give this out.
@@ -259,6 +266,11 @@ remote.regions_none	Gibt keine Floods weiter.	Forwards no floods.
 remote.regions_list	Gibt Floods dieser Regionen weiter. Antippen nimmt sie als eigenen Bereich:	Forwards floods of these regions. Tap to take one as your own scope:
 remote.unscoped_yes	Floods ohne Bereich gibt er auch weiter.	It also forwards floods without a scope.
 remote.unscoped_no	Floods ohne Bereich nicht.	Not floods without a scope.
+remote.access_empty	Die Zugriffsliste ist leer.	The access list is empty.
+remote.access_line	{1}: {2}	{1}: {2}
+remote.neighbours_none	Er hört keine anderen Repeater direkt.	It hears no other repeaters directly.
+remote.neighbours_some	{1} von {2} Nachbarn:	{1} of {2} neighbours:
+remote.neighbour_line	{1}\nSNR {2} dB, zuletzt vor {3}	{1}\nSNR {2} dB, last heard {3} ago
 remote.session	Angemeldet als {1}	Logged in as {1}
 remote.session_since	Angemeldet als {1} seit {2}	Logged in as {1} since {2}
 remote.out_room	Nicht angemeldet. Ein Raum schickt seine Beiträge, Status und Telemetrie erst nach dem Anmelden.	Not logged in. A room sends its posts, status and telemetry only after login.
@@ -268,6 +280,16 @@ remote.guest	Als Gast anmelden\nOhne Passwort, oder wenn er mich kennt	Log in as
 remote.req_status	Status abfragen\nAkku, Laufzeit, Pakete, Signal	Request status\nBattery, uptime, packets, signal
 remote.req_telemetry	Telemetrie abfragen\nAkku, Position, Sensoren	Request telemetry\nBattery, position, sensors
 remote.req_regions	Regionen abfragen\nFür welche Bereiche er Floods weitergibt	Request regions\nWhich scopes it forwards floods for
+remote.req_neighbours	Nachbarn abfragen\nRepeater, die er direkt hört	Request neighbours\nRepeaters it hears directly
+remote.req_access	Zugriffsliste abfragen\nWer sich mit welchen Rechten anmelden darf	Request access list\nWho may log in, with which rights
+remote.regions_edit	Regionen verwalten\nHinzufügen, entfernen, speichern	Manage regions\nAdd, remove, save
+regions.title	Regionen von {1}	Regions of {1}
+regions.hint	Änderungen gehen als Befehle an den Repeater und gelten erst nach „Speichern“ auch nach einem Neustart. Seine Antworten stehen in der Konsole.	Changes go to the repeater as commands and only last a restart after “Save”. Its replies are in the console.
+regions.remove	Entfernen: {1}	Remove: {1}
+regions.unknown	Regionen noch nicht abgefragt – tippen zum Abfragen	Regions not requested yet – tap to request
+regions.add	Region hinzufügen, z. B. de-by	Add region, e.g. de-by
+regions.save	Auf dem Repeater speichern	Save on the repeater
+regions.sent	Gesendet: {1}	Sent: {1}
 remote.console	Konsole\nBefehle an den Knoten	Console\nCommands to the node
 remote.logout	Abmelden	Log out
 console.title	Konsole: {1}	Console: {1}
@@ -290,6 +312,7 @@ map.more	{1} weitere.	{1} more.
 map.without	{1} ohne Position.	{1} without position.
 hint.unknown_contact	Kontakt unbekannt: Er muss sich erst wieder bekannt machen.	Contact unknown: it has to send an advert again first.
 hint.send_failed	Senden ging nicht.	Sending failed.
+hint.too_long	Zu lang: {1} von höchstens {2} Bytes (Umlaute zählen doppelt). Bitte kürzen.	Too long: {1} of at most {2} bytes (accented letters count double). Please shorten it.
 hint.contact_added	Kontakt hinzugefügt.	Contact added.
 hint.channels_full	Alle Kanäle belegt: erst einen entfernen.	All channels in use: remove one first.
 hint.contacts_full	Kontaktliste voll: erst einen Kontakt vergessen.	Contact list full: forget a contact first.
