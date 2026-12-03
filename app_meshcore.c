@@ -187,7 +187,7 @@ static const char *sstr(char *b, long v)
 /* "1 contact" / "3 contacts": the text with {1} = @p n, @p one for 1, else @p other. */
 static void count_text(char *out, size_t size, unsigned n, unsigned one, unsigned other)
 {
-    mc_text_fmt(out, size, text(n == 1 ? one : other), NUM(n));
+    mc_text_fmt(out, size, mc_gate_text_n(s_app, &meshcore_texts, one, other, n), NUM(n));
 }
 
 /* Number of hops, in German always plural ("1 Sprünge"). */
